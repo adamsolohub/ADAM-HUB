@@ -1,5 +1,5 @@
 -- ============================================================================
--- BFC HUB - 99 NIGHTS IN THE FOREST (النسخة المحدثة المتكاملة)
+-- BFC HUB - 99 NIGHTS IN THE FOREST (النسخة الكاملة المحسّنة بالكامل)
 -- المطور: BFC | ديسكورد المطور: adaadam0068
 -- سيرفر الديسكورد الرسمي: https://discord.gg/RZNaVqFPz
 -- متوافق مع Delta Executor وجميع مشغلات الجوال والكمبيوتر
@@ -22,7 +22,7 @@ local LocalPlayer = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
 
 -- ============================================================================
--- 0. نظام التوافق الشامل مع جميع المابات وإعادة الظهور التلقائي (UNIVERSAL MAP ENGINE)
+-- 0. نظام التوافق الشامل وإعادة الظهور التلقائي (UNIVERSAL SAFE GUI ENGINE)
 -- ============================================================================
 local function GetSafeGuiParent()
     local ok, parent = pcall(function()
@@ -31,7 +31,7 @@ local function GetSafeGuiParent()
     if ok and parent then
         local testOk = pcall(function()
             local folder = Instance.new("Folder")
-            folder.Name = "BFC_Perm_Check"
+            folder.Name = "BFC_Gui_Check"
             folder.Parent = parent
             folder:Destroy()
         end)
@@ -42,207 +42,213 @@ local function GetSafeGuiParent()
     return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-
 -- ============================================================================
 -- 1. الإعدادات العامة وثوابت الواجهة (CONFIGURATION & THEME)
 -- ============================================================================
 local BFC_Config = {
-    HubBaseTitle = "BFC HUB | Universal Hub",
-    LogoID = "rbxassetid://103744756161614", -- آيدي الصورة المحدد (الاحتياطي: 117224468520463)
-    FallbackLogoID = "rbxassetid://117224468520463",
+    HubBaseTitle = "BFC HUB | 99 Nights",
+    PrimaryLogoId = "103744756161614",
+    FallbackLogoId = "117224468520463",
     DiscordServer = "https://discord.gg/RZNaVqFPz",
     DeveloperUser = "adaadam0068",
-    WebhookURL = "", -- ضع رابط الويب هوك الخاص بقناة ديسكورد هنا لاستلام الرسائل مباشرة
-    DefaultLanguage = "AR", -- AR | EN
+
+    -- إعدادات إرسال الرسائل إلى GitHub (يمكنك تعديلها أو استخدامها مباشرة)
+    GitHub = {
+        Owner = "adamsolohub",
+        Repo = "BFC-HUB-Messages",
+        Branch = "main",
+        Folder = "messages",
+        Token = "" -- ضع GitHub Fine-Grained Token هنا لتفعيل الرفع التلقائي عبر GitHub API
+    },
+
+    DefaultLanguage = "AR",
     Theme = {
-        MainBG = Color3.fromRGB(0, 0, 0),              -- خلفية كحلة داكنة بالكامل
-        SidebarBG = Color3.fromRGB(0, 0, 0),           -- قائمة جانبية كحلة داكنة بالكامل
-        PanelBG = Color3.fromRGB(10, 10, 14),          -- بطاقات داكنة متناسقة
-        InputBG = Color3.fromRGB(6, 6, 8),             -- مربعات إدخال داكنة
-        AccentRed = Color3.fromRGB(220, 22, 42),      -- أحمر BFC الأساسي
-        DarkRed = Color3.fromRGB(130, 12, 26),        -- أحمر داكن
-        EmberOrange = Color3.fromRGB(255, 85, 15),    -- برتقالي ناري لتأثيرات النار والبركان
-        HoverRed = Color3.fromRGB(245, 45, 65),       -- أحمر فاتح عند التفاعل
-        TextPrimary = Color3.fromRGB(245, 245, 250),  -- أبيض ناصع للكتابة المتناسقة
-        TextMuted = Color3.fromRGB(175, 175, 190),    -- رمادي واضح للنصوص الثانوية
-        ToggleOff = Color3.fromRGB(26, 26, 34),       -- زر الإيقاف
-        Border = Color3.fromRGB(70, 18, 26)           -- حدود حمراء داكنة
+        MainBG = Color3.fromRGB(0, 0, 0),
+        SidebarBG = Color3.fromRGB(4, 6, 14),
+        PanelBG = Color3.fromRGB(12, 14, 24),
+        InputBG = Color3.fromRGB(7, 8, 15),
+        AccentRed = Color3.fromRGB(220, 22, 42),
+        DarkRed = Color3.fromRGB(125, 12, 26),
+        HoverRed = Color3.fromRGB(245, 45, 65),
+        TextPrimary = Color3.fromRGB(245, 245, 250),
+        TextMuted = Color3.fromRGB(175, 175, 195),
+        ToggleOff = Color3.fromRGB(28, 30, 42),
+        Border = Color3.fromRGB(75, 18, 28)
     }
 }
 
 -- ============================================================================
--- 2. نظام اللغات المتعددة (ARABIC, ENGLISH, FRENCH, PERSIAN, URDU)
+-- 2. نظام اللغات (ARABIC / ENGLISH)
 -- ============================================================================
 local Translations = {
     AR = {
-        MainTitle = "BFC HUB | جميع المابات",
+        MainTitle = "BFC HUB | 99 ليلة في الغابة",
         SubPrefix = "المطور: adaadam0068",
         FPSLabel = "الفريمات",
         PingLabel = "البنق",
-        TabMain = "الرئيسية والديسكورد",
-        TabFarm = "التجميع وجلب الموارد",
+        TabMain = "الرئيسية والأجواء",
+        TabFarm = "التجميع والشعلة والآلة",
         TabCombat = "القتال والمنطقة الآمنة",
-        TabESP = "الكشف باللغة العربية",
+        TabESP = "الكشف (ESP)",
         TabMove = "الحركة والطيران",
         TabTP = "الانتقال الفوري",
-        TabOpt = "تقليل اللاق والإنترنت",
-        TabMsg = "مراسلة المطور",
-        TabProfile = "ملف اللاعب واللغات",
+        TabOpt = "تحسين الفريمات والبنق",
+        TabMsg = "إرسال إلى GitHub",
+        TabProfile = "البروفيل واللغة",
         OnText = "مفعل",
         OffText = "متوقف",
-        HiddenNotify = "تم إخفاء الواجهة. اضغط على زر شعار BFC لإظهارها مجدداً.",
-        ChopAura = "هالة تقطيع الأشجار التلقائية (Chop Aura)",
+        HiddenNotify = "تم إخفاء الواجهة. اضغط على زر شعار BFC لإظهارها.",
+        ChopAura = "تقطيع الأشجار القريبة تلقائياً",
         ChopRange = "نطاق تقطيع الأشجار (متر)",
         AutoWood = "التقاط الأخشاب والوقود تلقائياً",
-        AutoScrap = "التقاط الخردة والمعادن تلقائياً",
+        AutoScrap = "التقاط الحديد والخردة تلقائياً",
         AutoFood = "التقاط الطعام والعلاج تلقائياً",
-        AutoChest = "فتح الصناديق القريبة تلقائياً",
-        AutoFire = "تغذية نار المخيم تلقائياً عند الاقتراب",
-        BringWood = "جلب جميع الأخشاب والحطب والوقود إليك",
-        BringScrap = "جلب جميع الخردة والمعادن إليك",
-        BringFood = "جلب جميع الأطعمة والعلاج إليك",
-        BringToFire = "إرسال جميع الأخشاب والوقود إلى نار المخيم مباشرة",
-        KillAura = "هالة القتال التلقائية ضد الأعداء (Kill Aura)",
-        KillRange = "نطاق الهجوم التلقائي (متر)",
-        AutoDodge = "الهروب التلقائي الذكي من وحش الغزال",
-        DodgeDist = "مسافة استشعار الوحش للهروب (متر)",
-        SkySafe = "تفعيل منصة الأمان في السماء (Sky Safe Zone)",
-        ESPMaster = "تفعيل نظام الكشف الرئيسي (ESP)",
-        ESPDist = "عرض المسافة بالمتر أسفل كل هدف",
-        ESPHigh = "إظهار التحديد المضيء حول الأهداف (Highlight)",
-        ESPMon = "كشف وحش الغزال والذئاب والطائفة",
-        ESPKids = "كشف الأطفال المفقودين للإنقاذ",
-        ESPChest = "كشف الصناديق والغنائم",
-        ESPRes = "كشف الخشب والخردة والطعام",
-        ESPFire = "كشف موقع نار المخيم الرئيسية",
-        ESPPlr = "كشف اللاعبين في السيرفر",
-        SpeedToggle = "تفعيل السرعة الإضافية",
-        SpeedVal = "مقدار سرعة المشي",
-        JumpToggle = "تفعيل القفز العالي",
-        JumpVal = "مقدار قوة القفز",
-        InfJump = "قفز لا نهائي في الهواء (Infinite Jump)",
-        NoclipToggle = "اختراق الجدران والأشجار (Noclip)",
-        FlyToggle = "تفعيل الطيران الحر (Fly)",
+        AutoChest = "فتح الصناديق وأخذ محتواها للشعلة تلقائياً",
+        AutoFire = "تغذية الشعلة تلقائياً عند الاقتراب",
+        SendWoodToFire = "نقل جميع الأخشاب والوقود إلى الشعلة مباشرة",
+        SendScrapToMachine = "نقل جميع الحديد والخردة إلى آلة التصنيع/الطحن",
+        BringFoodToMe = "جلب جميع الأطعمة والعلاج إليك",
+        CollectChestsToFire = "فتح الصناديق وجلب أغراضها إلى الشعلة",
+        KillAura = "قتل الحيوانات والأعداء القريبين تلقائياً",
+        KillRange = "نطاق القتل التلقائي (متر)",
+        AutoDodge = "الهروب التلقائي من وحش الغزال",
+        DodgeDist = "مسافة استشعار الوحش (متر)",
+        SkySafe = "منصة الأمان في السماء",
+        ESPDist = "إظهار المسافة بالمتر",
+        ESPHigh = "إظهار التحديد المضيء",
+        ESPMon = "كشف الحيوانات والغزال والذئاب والطائفة",
+        ESPKids = "كشف الأطفال المفقودين",
+        ESPChest = "كشف الصناديق",
+        ESPRes = "كشف الخشب والحديد والطعام",
+        ESPFire = "كشف الشعلة الرئيسية",
+        ESPPlr = "كشف اللاعبين",
+        ESPFriends = "كشف الأصدقاء",
+        SpeedToggle = "تفعيل السرعة",
+        SpeedVal = "السرعة (15 - 1000)",
+        JumpToggle = "تفعيل القفز",
+        JumpVal = "قوة القفز (15 - 1000)",
+        InfJump = "قفز لا نهائي",
+        NoclipToggle = "اختراق الجدران والأشجار",
+        FlyToggle = "الطيران الحر (Fly)",
         FlyVal = "سرعة الطيران",
-        TPFire = "الانتقال إلى نار المخيم الرئيسية",
-        TPKid = "الانتقال إلى أقرب طفل مفقود للإنقاذ",
-        TPChest = "الانتقال إلى أقرب صندوق غنائم",
-        TPRes = "الانتقال إلى أقرب خشب أو خردة أو طعام",
-        FPSBoostBtn = "تحسين الفريمات وإزالة اللاق بأقصى درجة (FPS Boost)",
-        PingFixBtn = "تحسين استجابة الإنترنت وتقليل البنق (Ping Fix)",
-        FullBrightToggle = "إضاءة نهارية كاملة وإزالة الظلام والضباب",
+        SnowToggle = "تساقط الثلج (بدون هبوط FPS)",
+        FireVolcanoToggle = "تأثيرات النار والبركان",
+        TPFire = "الانتقال إلى الشعلة",
+        TPMachine = "الانتقال إلى آلة الحديد/التصنيع",
+        TPKid = "الانتقال إلى أقرب طفل مفقود",
+        TPChest = "الانتقال إلى أقرب صندوق",
+        TPRes = "الانتقال إلى أقرب مورد",
+        FPSBoostBtn = "رفع الفريمات وإزالة اللاق",
+        PingFixBtn = "تحسين البنق والاتصال",
+        FullBrightToggle = "إضاءة كاملة وإزالة الضباب",
         FOVVal = "زاوية الرؤية (FOV)",
-        RejoinBtn = "إعادة الاتصال بنفس السيرفر (Rejoin)",
-        CopyDiscord = "نسخ رابط سيرفر ديسكورد BFC الرسمي",
-        CopyDev = "نسخ حساب المطور في ديسكورد (adaadam0068)",
-        ComboBtn = "تفعيل الحزمة الشاملة (تقليل اللاق + إضاءة + كشف)",
-        SendMsgBtn = "إرسال الرسالة إلى ديسكورد المطور",
-        MsgPlaceholder = "اكتب رسالتك للمطور هنا...",
-        ProfileSection = "بيانات الحساب المخصصة (الاسم الظاهر والآيدي)",
-        CustomNameLabel = "اسم الحساب المخصص",
-        CustomIdLabel = "آيدي الصورة / الحساب المخصص",
-        ApplyProfileBtn = "تطبيق الاسم والصورة المخصصة على الواجهة",
-        LangSection = "تغيير لغة الواجهة (عربي / إنجليزي)",
-        EffectsSection = "تأثيرات الجو والنار والبركان"
+        RejoinBtn = "إعادة دخول السيرفر",
+        CopyDiscord = "نسخ رابط سيرفر ديسكورد BFC",
+        CopyDev = "نسخ حساب المطور (adaadam0068)",
+        SendMsgBtn = "إرسال الرسالة إلى GitHub",
+        MsgPlaceholder = "اكتب رسالتك أو اقتراحك ليتم إرساله إلى GitHub...",
+        ProfileSection = "البروفيل التلقائي الفوري",
+        CustomNameLabel = "اسم البروفيل",
+        CustomIdLabel = "آيدي الصورة أو اللاعب",
+        LangSection = "لغة الواجهة"
     },
     EN = {
-        MainTitle = "BFC HUB | All Maps",
+        MainTitle = "BFC HUB | 99 Nights",
         SubPrefix = "Dev: adaadam0068",
         FPSLabel = "FPS",
         PingLabel = "Ping",
-        TabMain = "Main & Discord",
-        TabFarm = "Auto Farm & Bring",
+        TabMain = "Main & Weather",
+        TabFarm = "Farm, Fire & Machine",
         TabCombat = "Combat & Safe Zone",
-        TabESP = "Arabic & Target ESP",
+        TabESP = "ESP",
         TabMove = "Movement & Fly",
         TabTP = "Quick Teleport",
         TabOpt = "FPS & Ping Boost",
-        TabMsg = "Message Dev",
-        TabProfile = "Player & Languages",
+        TabMsg = "Send to GitHub",
+        TabProfile = "Profile & Language",
         OnText = "ON",
         OffText = "OFF",
-        HiddenNotify = "UI hidden. Tap the BFC logo button to open it again.",
-        ChopAura = "Auto Chop Trees (Chop Aura)",
-        ChopRange = "Chop Aura Range (Meters)",
+        HiddenNotify = "UI hidden. Tap the BFC button to open it.",
+        ChopAura = "Auto Chop Nearby Trees",
+        ChopRange = "Chop Range (Meters)",
         AutoWood = "Auto Collect Wood & Fuel",
-        AutoScrap = "Auto Collect Scrap & Metal",
+        AutoScrap = "Auto Collect Scrap & Iron",
         AutoFood = "Auto Collect Food & Healing",
-        AutoChest = "Auto Open Nearby Chests",
+        AutoChest = "Auto Open Chests & Send Loot to Fire",
         AutoFire = "Auto Feed Campfire When Near",
-        BringWood = "Bring All Wood & Fuel to You",
-        BringScrap = "Bring All Scrap & Metal to You",
-        BringFood = "Bring All Food & Healing to You",
-        BringToFire = "Send All Wood & Fuel to Campfire",
-        KillAura = "Auto Attack Enemies (Kill Aura)",
-        KillRange = "Kill Aura Range (Meters)",
-        AutoDodge = "Auto Dodge When Deer Is Close",
-        DodgeDist = "Deer Dodge Sensor (Meters)",
-        SkySafe = "Activate Sky Safe Platform",
-        ESPMaster = "Enable ESP System",
-        ESPDist = "Show Distance in Meters",
-        ESPHigh = "Show Target Highlight",
-        ESPMon = "ESP: Deer, Wolves & Cultists",
+        SendWoodToFire = "Send All Wood & Fuel to Campfire",
+        SendScrapToMachine = "Send All Scrap & Iron to Machine",
+        BringFoodToMe = "Bring All Food & Healing to You",
+        CollectChestsToFire = "Open Chests & Bring Loot to Campfire",
+        KillAura = "Auto Kill Nearby Animals & Enemies",
+        KillRange = "Kill Range (Meters)",
+        AutoDodge = "Auto Dodge Deer Monster",
+        DodgeDist = "Deer Sensor Distance (Meters)",
+        SkySafe = "Sky Safe Platform",
+        ESPDist = "Show Distance (Meters)",
+        ESPHigh = "Show Highlight",
+        ESPMon = "ESP: Animals, Deer, Wolves & Cult",
         ESPKids = "ESP: Missing Kids",
-        ESPChest = "ESP: Chests & Loot",
-        ESPRes = "ESP: Wood, Scrap & Food",
+        ESPChest = "ESP: Chests",
+        ESPRes = "ESP: Wood, Iron & Food",
         ESPFire = "ESP: Main Campfire",
-        ESPPlr = "ESP: Players in Server",
-        SpeedToggle = "Enable Custom WalkSpeed",
-        SpeedVal = "WalkSpeed Value",
-        JumpToggle = "Enable High Jump",
-        JumpVal = "JumpPower Value",
+        ESPPlr = "ESP: Players",
+        ESPFriends = "ESP: Friends",
+        SpeedToggle = "Enable Speed",
+        SpeedVal = "Speed (15 - 1000)",
+        JumpToggle = "Enable Jump",
+        JumpVal = "Jump Power (15 - 1000)",
         InfJump = "Infinite Jump",
-        NoclipToggle = "Noclip Through Walls",
-        FlyToggle = "Enable Free Fly",
+        NoclipToggle = "Noclip",
+        FlyToggle = "Free Fly",
         FlyVal = "Fly Speed",
-        TPFire = "Teleport to Main Campfire",
-        TPKid = "Teleport to Nearest Missing Kid",
+        SnowToggle = "Snowfall (Zero FPS Drop)",
+        FireVolcanoToggle = "Fire & Volcano FX",
+        TPFire = "Teleport to Campfire",
+        TPMachine = "Teleport to Iron/Craft Machine",
+        TPKid = "Teleport to Nearest Kid",
         TPChest = "Teleport to Nearest Chest",
-        TPRes = "Teleport to Nearest Wood/Scrap/Food",
-        FPSBoostBtn = "Extreme FPS Boost & Lag Reduction",
-        PingFixBtn = "Network Latency & Ping Optimizer",
-        FullBrightToggle = "FullBright & Remove Darkness/Fog",
+        TPRes = "Teleport to Nearest Resource",
+        FPSBoostBtn = "Boost FPS & Reduce Lag",
+        PingFixBtn = "Optimize Ping & Network",
+        FullBrightToggle = "FullBright & Clear Fog",
         FOVVal = "Camera FOV",
-        RejoinBtn = "Rejoin Same Server",
-        CopyDiscord = "Copy Official BFC Discord Server Link",
-        CopyDev = "Copy Developer Discord (adaadam0068)",
-        ComboBtn = "Activate All-In-One Boost (FPS + Bright + ESP)",
-        SendMsgBtn = "Send Message to Developer Discord",
-        MsgPlaceholder = "Write your message to the developer...",
-        ProfileSection = "Custom Player Profile (Display Name & ID)",
-        CustomNameLabel = "Custom Account Name",
-        CustomIdLabel = "Custom Image / Account ID",
-        ApplyProfileBtn = "Apply Custom Name & Image to UI",
-        LangSection = "Interface Language (Arabic / English)",
-        EffectsSection = "Atmosphere, Fire & Volcano Effects"
+        RejoinBtn = "Rejoin Server",
+        CopyDiscord = "Copy Official Discord Link",
+        CopyDev = "Copy Dev Discord (adaadam0068)",
+        SendMsgBtn = "Send Message to GitHub",
+        MsgPlaceholder = "Write your message to send to GitHub...",
+        ProfileSection = "Instant Auto Profile",
+        CustomNameLabel = "Profile Name",
+        CustomIdLabel = "Image or Player ID",
+        LangSection = "Interface Language"
     }
 }
 
 -- ============================================================================
--- 3. حالة جميع الأنظمة والخيارات (SYSTEM STATES)
+-- 3. حالة جميع الأنظمة (STATE)
 -- ============================================================================
 local State = {
     Lang = BFC_Config.DefaultLanguage,
-    CustomPlayerName = "ghle42 / ADAM",
-    CustomPlayerId = "103744756161614",
+    CustomPlayerName = LocalPlayer.DisplayName .. " (" .. LocalPlayer.Name .. ")",
+    CustomPlayerId = BFC_Config.PrimaryLogoId,
 
-    -- أنظمة القتال والتقطيع التلقائي
+    -- القتال وتقطيع الأشجار والهروب
     KillAura = false,
-    KillAuraRange = 30,
+    KillAuraRange = 35,
     ChopAura = false,
-    ChopAuraRange = 35,
+    ChopAuraRange = 40,
     AutoDodgeDeer = false,
-    DodgeDistance = 22,
+    DodgeDistance = 24,
 
-    -- أنظمة التجميع وجلب العناصر ونار المخيم
+    -- التجميع ونقل الموارد والصناديق
     AutoCollectWood = false,
     AutoCollectScrap = false,
     AutoCollectFood = false,
     AutoCollectChests = false,
     AutoFeedCampfire = false,
 
-    -- أنظمة الكشف باللغة العربية والشاملة (ESP)
-    ESP_Master = false,
+    -- الكشف (ESP) — يعمل مباشرة عند تفعيل أي فئة دون حاجة لخيار إضافي
     ESP_Distance = true,
     ESP_Highlights = true,
     ESP_Monsters = false,
@@ -251,24 +257,24 @@ local State = {
     ESP_Resources = false,
     ESP_Campfire = false,
     ESP_Players = false,
+    ESP_Friends = false,
 
-    -- أنظمة اللاعب والحركة والطيران
+    -- الحركة (15 إلى 1000) والطيران والاختراق
     SpeedEnabled = false,
-    WalkSpeed = 34,
+    WalkSpeed = 32,
     JumpEnabled = false,
-    JumpPower = 80,
+    JumpPower = 75,
     InfiniteJump = false,
     Noclip = false,
     FlyEnabled = false,
-    FlySpeed = 55,
+    FlySpeed = 60,
     AntiAFK = true,
 
-    -- أنظمة المنطقة الآمنة وتقليل اللاق والإنترنت وتأثيرات النار والبركان
+    -- المنطقة الآمنة والأجواء والثلج والأداء
     SkySafeZoneActive = false,
     FullBright = false,
-    FPSBoostApplied = false,
-    PingFixApplied = false,
     FieldOfView = 70,
+    SnowEnabled = false,
     FireVolcanoAtmosphere = false
 }
 
@@ -277,45 +283,44 @@ local function L(key)
     return pack[key] or Translations.AR[key] or key
 end
 
-local function FormatAssetId(rawId, isPlayerAvatar)
-    local cleaned = string.gsub(tostring(rawId or ""), "%s+", "")
+local function NormalizeImageAsset(rawInput, preferAvatar)
+    local cleaned = string.gsub(tostring(rawInput or ""), "%s+", "")
     if cleaned == "" then
-        return BFC_Config.LogoID
+        return "rbxassetid://" .. BFC_Config.PrimaryLogoId
     end
     if string.find(cleaned, "rbxassetid://") or string.find(cleaned, "rbxthumb://") then
         return cleaned
     end
-    -- إذا أدخل المستخدم اسم لاعب أو أراد صورة أفاتار لاعب (مثل ghle42 أو ADAM أو رقم مستخدم)
-    if isPlayerAvatar then
-        local numId = tonumber(cleaned)
-        if numId then
-            return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(numId) .. "&w=150&h=150"
+    if preferAvatar then
+        local uid = tonumber(cleaned)
+        if not uid then
+            pcall(function()
+                uid = Players:GetUserIdFromNameAsync(cleaned)
+            end)
         end
-        local resolvedId = nil
-        pcall(function()
-            resolvedId = Players:GetUserIdFromNameAsync(cleaned)
-        end)
-        if resolvedId and tonumber(resolvedId) then
-            return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(resolvedId) .. "&w=150&h=150"
+        if uid and tonumber(uid) then
+            return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(uid) .. "&w=150&h=150"
         end
     end
     return "rbxassetid://" .. cleaned
 end
 
-local function ApplyImageWithFallback(imgObject, primaryId, fallbackId)
-    if not imgObject then return end
-    imgObject.Image = primaryId
-    task.delay(1.8, function()
+local function SetImageInstant(imgObj, primaryAsset, secondaryAsset)
+    if not imgObj then return end
+    imgObj.ImageColor3 = Color3.new(1, 1, 1)
+    imgObj.ImageTransparency = 0
+    imgObj.Image = primaryAsset
+    task.delay(0.8, function()
         pcall(function()
-            if imgObject and imgObject.Parent and (not imgObject.IsLoaded or imgObject.Image == "") then
-                imgObject.Image = fallbackId or BFC_Config.FallbackLogoID
+            if imgObj and imgObj.Parent and (not imgObj.IsLoaded or imgObj.Image == "") then
+                imgObj.Image = secondaryAsset or ("rbxassetid://" .. BFC_Config.FallbackLogoId)
             end
         end)
     end)
 end
 
 -- ============================================================================
--- 4. حماية منع الطرد التلقائي (ANTI-AFK SYSTEM)
+-- 4. منع الطرد التلقائي (ANTI-AFK)
 -- ============================================================================
 LocalPlayer.Idled:Connect(function()
     if State.AntiAFK then
@@ -327,357 +332,375 @@ LocalPlayer.Idled:Connect(function()
 end)
 
 -- ============================================================================
--- 5. نظام تقليل اللاق وتحسين الإنترنت والفريمات (FPS & NETWORK OPTIMIZER)
--- ============================================================================
-local function RunExtremeFPSBoost()
-    State.FPSBoostApplied = true
-    pcall(function()
-        settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-        Lighting.GlobalShadows = false
-        Lighting.FogEnd = 9e9
-        Lighting.Brightness = 2
-
-        for _, effect in ipairs(Lighting:GetChildren()) do
-            if effect:IsA("PostEffect") or effect:IsA("BloomEffect") or effect:IsA("BlurEffect") or effect:IsA("DepthOfFieldEffect") or effect:IsA("SunRaysEffect") or effect:IsA("ColorCorrectionEffect") or effect:IsA("Atmosphere") then
-                if effect:IsA("Atmosphere") then
-                    effect.Density = 0
-                else
-                    effect.Enabled = false
-                end
-            end
-        end
-
-        local char = LocalPlayer.Character
-        for _, obj in ipairs(Workspace:GetDescendants()) do
-            if not (char and obj:IsDescendantOf(char)) and obj.Name ~= "BFC_Fire_Volcano_Aura" then
-                if obj:IsA("BasePart") then
-                    obj.Material = Enum.Material.SmoothPlastic
-                    obj.Reflectance = 0
-                    obj.CastShadow = false
-                elseif obj:IsA("Decal") or obj:IsA("Texture") then
-                    obj.Transparency = 1
-                elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
-                    obj.Enabled = false
-                elseif obj:IsA("Explosion") then
-                    obj.BlastPressure = 1
-                    obj.BlastRadius = 1
-                end
-            end
-        end
-    end)
-    collectgarbage("collect")
-end
-
-local function RunNetworkPingOptimizer()
-    State.PingFixApplied = true
-    pcall(function()
-        settings().Network.IncomingReplicationLag = 0
-        if setfpscap then
-            setfpscap(60)
-        end
-        for _, snd in ipairs(Workspace:GetDescendants()) do
-            if snd:IsA("Sound") and not snd.IsPlaying then
-                snd.RollOffMaxDistance = 10
-            end
-        end
-        collectgarbage("collect")
-    end)
-end
-
--- ============================================================================
--- 6. تأثيرات الجو والنار والبركان (FIRE & VOLCANO ATMOSPHERE FX)
--- ============================================================================
-local VolcanoGlow = nil
-local FireEmberEmitter = nil
-
-local function ToggleFireVolcanoEffects(enable)
-    State.FireVolcanoAtmosphere = enable
-    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-
-    if enable then
-        pcall(function()
-            Lighting.Ambient = Color3.fromRGB(70, 22, 14)
-            Lighting.OutdoorAmbient = Color3.fromRGB(95, 28, 16)
-            Lighting.FogColor = Color3.fromRGB(45, 12, 8)
-            Lighting.FogEnd = 260
-
-            if not VolcanoGlow or not VolcanoGlow.Parent then
-                VolcanoGlow = Instance.new("ColorCorrectionEffect")
-                VolcanoGlow.Name = "BFC_Volcano_ColorGrade"
-                VolcanoGlow.TintColor = Color3.fromRGB(255, 175, 155)
-                VolcanoGlow.Contrast = 0.14
-                VolcanoGlow.Saturation = 0.18
-                VolcanoGlow.Parent = Lighting
-            end
-            VolcanoGlow.Enabled = true
-
-            if hrp and (not FireEmberEmitter or not FireEmberEmitter.Parent) then
-                local anchor = Instance.new("Part")
-                anchor.Name = "BFC_Fire_Volcano_Aura"
-                anchor.Size = Vector3.new(2, 2, 2)
-                anchor.Transparency = 1
-                anchor.Anchored = false
-                anchor.CanCollide = false
-                anchor.Massless = true
-                anchor.CFrame = hrp.CFrame
-                anchor.Parent = Workspace
-
-                local weld = Instance.new("WeldConstraint")
-                weld.Part0 = hrp
-                weld.Part1 = anchor
-                weld.Parent = anchor
-
-                local embers = Instance.new("ParticleEmitter")
-                embers.Name = "BFC_Volcano_Embers"
-                embers.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 190, 50)),
-                    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(235, 45, 25)),
-                    ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 10, 10))
-                })
-                embers.LightEmission = 0.85
-                embers.Size = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 0.35),
-                    NumberSequenceKeypoint.new(1, 0)
-                })
-                embers.Lifetime = NumberRange.new(1.2, 2.4)
-                embers.Rate = 24
-                embers.Speed = NumberRange.new(4, 11)
-                embers.SpreadAngle = Vector2.new(360, 360)
-                embers.Parent = anchor
-                FireEmberEmitter = embers
-            end
-        end)
-    else
-        pcall(function()
-            if VolcanoGlow then VolcanoGlow.Enabled = false end
-            local anchor = Workspace:FindFirstChild("BFC_Fire_Volcano_Aura")
-            if anchor then anchor:Destroy() end
-            FireEmberEmitter = nil
-        end)
-    end
-end
-
--- ============================================================================
--- 7. دوال المساعدة والبحث الذكي في الخريطة (SMART WORKSPACE SCANNER)
+-- 5. دوال البحث في الماب (الشعلة، آلة الحديد، الصناديق، الموارد، الحيوانات، الأشجار)
 -- ============================================================================
 local function GetRootPart()
     local char = LocalPlayer.Character
     return char and char:FindFirstChild("HumanoidRootPart")
 end
 
+local function GetHumanoid()
+    local char = LocalPlayer.Character
+    return char and char:FindFirstChildOfClass("Humanoid")
+end
+
 local function SafeTeleportTo(targetCFrame)
     local hrp = GetRootPart()
     if hrp and targetCFrame then
-        hrp.Velocity = Vector3.new(0, 0, 0)
+        hrp.AssemblyLinearVelocity = Vector3.zero
         hrp.CFrame = targetCFrame + Vector3.new(0, 3.5, 0)
         return true
     end
     return false
 end
 
-local function FindNearestObject(keywords)
+local function GetPartFromInstance(obj)
+    if not obj or not obj.Parent then return nil end
+    if obj:IsA("BasePart") then return obj end
+    if obj:IsA("Model") then
+        return obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
+    end
+    return obj:FindFirstChildWhichIsA("BasePart")
+end
+
+local function FindNearestByKeywords(keywords)
     local hrp = GetRootPart()
     if not hrp then return nil, math.huge end
-
-    local closestPart = nil
-    local shortestDist = math.huge
+    local bestPart, bestDist = nil, math.huge
 
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        if obj:IsA("Model") or obj:IsA("BasePart") then
+        local nameLower = string.lower(obj.Name)
+        for _, kw in ipairs(keywords) do
+            if string.find(nameLower, kw) then
+                local part = GetPartFromInstance(obj)
+                if part then
+                    local d = (hrp.Position - part.Position).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        bestPart = part
+                    end
+                end
+                break
+            end
+        end
+    end
+    return bestPart, bestDist
+end
+
+local function MoveItemsByKeywords(keywords, destCFrame, maxCount)
+    local hrp = GetRootPart()
+    if not hrp then return 0 end
+    local targetCF = destCFrame or (hrp.CFrame * CFrame.new(0, 1.5, -4))
+    local char = LocalPlayer.Character
+    local moved = 0
+    local limit = maxCount or 60
+
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if moved >= limit then break end
+        if not (char and obj:IsDescendantOf(char)) then
             local nameLower = string.lower(obj.Name)
+            local matched = false
             for _, kw in ipairs(keywords) do
                 if string.find(nameLower, kw) then
-                    local part = obj:IsA("BasePart") and obj or (obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart"))
-                    if part and part.Parent then
-                        local dist = (hrp.Position - part.Position).Magnitude
-                        if dist < shortestDist then
-                            shortestDist = dist
-                            closestPart = part
-                        end
-                    end
+                    matched = true
                     break
+                end
+            end
+
+            if matched then
+                if obj:IsA("BasePart") and not obj.Anchored then
+                    pcall(function()
+                        obj.CFrame = targetCF + Vector3.new(math.random(-2, 2), 1.2, math.random(-2, 2))
+                        obj.AssemblyLinearVelocity = Vector3.zero
+                        moved = moved + 1
+                    end)
+                elseif obj:IsA("Model") and not Players:GetPlayerFromCharacter(obj) and not obj:FindFirstChildOfClass("Humanoid") then
+                    local p = GetPartFromInstance(obj)
+                    if p and not p.Anchored then
+                        pcall(function()
+                            obj:PivotTo(targetCF + Vector3.new(math.random(-2, 2), 1.2, math.random(-2, 2)))
+                            moved = moved + 1
+                        end)
+                    end
                 end
             end
         end
     end
-    return closestPart, shortestDist
+    return moved
 end
 
-local function BringItemsByKeywords(keywords, destinationCFrame)
-    local count = 0
+local function OpenChestsAndBringLootToFire()
     local hrp = GetRootPart()
     if not hrp then return 0 end
-    local targetCF = destinationCFrame or (hrp.CFrame * CFrame.new(0, 2, -4))
+    local firePart = FindNearestByKeywords({"campfire", "firepit", "bonfire", "fire"})
+    local dropCF = firePart and (firePart.CFrame + Vector3.new(0, 2.5, 0)) or (hrp.CFrame * CFrame.new(0, 1.5, -4))
+    local opened = 0
 
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        local nameLower = string.lower(obj.Name)
-        local matched = false
-        for _, kw in ipairs(keywords) do
-            if string.find(nameLower, kw) then
-                matched = true
-                break
-            end
-        end
-
-        if matched then
-            if obj:IsA("BasePart") and not obj.Anchored and not obj:IsDescendantOf(LocalPlayer.Character or Instance.new("Model")) then
-                pcall(function()
-                    obj.CFrame = targetCF + Vector3.new(math.random(-2, 2), 1, math.random(-2, 2))
-                    obj.Velocity = Vector3.new(0, 0, 0)
-                    count = count + 1
-                end)
-            elseif obj:IsA("Model") and not Players:GetPlayerFromCharacter(obj) and not obj:FindFirstChildOfClass("Humanoid") then
-                local primary = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
-                if primary and not primary.Anchored then
+        if opened >= 25 then break end
+        local nLower = string.lower(obj.Name)
+        if string.find(nLower, "chest") or string.find(nLower, "crate") or string.find(nLower, "supply") or string.find(nLower, "loot") then
+            local part = GetPartFromInstance(obj)
+            if part then
+                local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
+                if prompt and fireproximityprompt then
                     pcall(function()
-                        obj:PivotTo(targetCF + Vector3.new(math.random(-2, 2), 1, math.random(-2, 2)))
-                        count = count + 1
+                        fireproximityprompt(prompt)
+                        opened = opened + 1
+                    end)
+                end
+                if not part.Anchored then
+                    pcall(function()
+                        part.CFrame = dropCF + Vector3.new(math.random(-2, 2), 1, math.random(-2, 2))
+                        part.AssemblyLinearVelocity = Vector3.zero
+                        opened = opened + 1
                     end)
                 end
             end
         end
     end
-    return count
+
+    -- جلب العناصر الموجودة داخل/حول الصناديق أو الغنائم إلى الشعلة
+    local extraMoved = MoveItemsByKeywords({"loot", "item", "scrap", "metal", "wood", "log", "coal", "meat", "berry", "bandage", "ammo", "med"}, dropCF, 35)
+    return opened + extraMoved
 end
 
 -- ============================================================================
--- 8. نظام الكشف المتكامل باللغة العربية (ARABIC ESP ENGINE)
+-- 6. نظام الكشف السريع الخفيف (LOW-LAG ESP WITH FRIENDS & INSTANT TOGGLE)
 -- ============================================================================
-local function ClassifyEntityArabic(rawName)
-    local lower = string.lower(rawName)
-    if string.find(lower, "deer") or string.find(lower, "wendigo") or string.find(lower, "skinwalker") or string.find(lower, "monster") or string.find(lower, "beast") then
-        return "خطر: وحش الغابة / الغزال", Color3.fromRGB(255, 25, 45), "Monster"
-    elseif string.find(lower, "cultist") or string.find(lower, "wolf") or string.find(lower, "bear") or string.find(lower, "enemy") or string.find(lower, "hostile") then
-        return "عدو: ذئب / طائفة", Color3.fromRGB(255, 95, 35), "Monster"
-    elseif string.find(lower, "kid") or string.find(lower, "child") or string.find(lower, "missing") or string.find(lower, "lost") or string.find(lower, "survivor") then
-        return "هدف: طفل مفقود للإنقاذ", Color3.fromRGB(0, 215, 255), "Kid"
-    elseif string.find(lower, "chest") or string.find(lower, "crate") or string.find(lower, "loot") or string.find(lower, "supply") then
-        return "صندوق غنائم وموارد", Color3.fromRGB(255, 205, 45), "Chest"
-    elseif string.find(lower, "campfire") or string.find(lower, "firepit") or string.find(lower, "bonfire") then
-        return "نار المخيم الرئيسية", Color3.fromRGB(255, 130, 20), "Campfire"
-    elseif string.find(lower, "wood") or string.find(lower, "log") or string.find(lower, "coal") or string.find(lower, "fuel") then
-        return "مورد: خشب / وقود", Color3.fromRGB(195, 135, 75), "Resource"
-    elseif string.find(lower, "scrap") or string.find(lower, "metal") or string.find(lower, "gear") or string.find(lower, "bolt") then
-        return "مورد: خردة ومعدات", Color3.fromRGB(170, 190, 210), "Resource"
-    elseif string.find(lower, "meat") or string.find(lower, "berry") or string.find(lower, "food") or string.find(lower, "apple") or string.find(lower, "bandage") or string.find(lower, "med") then
-        return "مورد: طعام / علاج", Color3.fromRGB(55, 230, 115), "Resource"
+local ESP_Store = {} -- [instance] = {Billboard = ..., Highlight = ..., Label = ..., Part = ..., Title = ..., Color = ..., Cat = ...}
+
+local FriendSet = {}
+local function RefreshFriendsCache()
+    FriendSet = {}
+    pcall(function()
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local isF = false
+                pcall(function()
+                    isF = LocalPlayer:IsFriendsWith(plr.UserId)
+                end)
+                if isF then
+                    FriendSet[plr.UserId] = true
+                end
+            end
+        end
+    end)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+    task.wait(1)
+    RefreshFriendsCache()
+end)
+
+local function ClassifyESPTarget(obj)
+    local nameLower = string.lower(obj.Name)
+    if string.find(nameLower, "deer") or string.find(nameLower, "wendigo") or string.find(nameLower, "skinwalker") or string.find(nameLower, "wolf") or string.find(nameLower, "bear") or string.find(nameLower, "cultist") or string.find(nameLower, "animal") or string.find(nameLower, "monster") or string.find(nameLower, "enemy") then
+        return "حيوان / وحش / عدو", Color3.fromRGB(255, 35, 55), "Monster"
+    elseif string.find(nameLower, "kid") or string.find(nameLower, "child") or string.find(nameLower, "missing") or string.find(nameLower, "lost") then
+        return "طفل مفقود", Color3.fromRGB(0, 220, 255), "Kid"
+    elseif string.find(nameLower, "chest") or string.find(nameLower, "crate") or string.find(nameLower, "loot") then
+        return "صندوق", Color3.fromRGB(255, 205, 45), "Chest"
+    elseif string.find(nameLower, "campfire") or string.find(nameLower, "firepit") or string.find(nameLower, "bonfire") then
+        return "الشعلة الرئيسية", Color3.fromRGB(255, 125, 20), "Campfire"
+    elseif string.find(nameLower, "wood") or string.find(nameLower, "log") or string.find(nameLower, "coal") or string.find(nameLower, "scrap") or string.find(nameLower, "metal") or string.find(nameLower, "meat") or string.find(nameLower, "berry") or string.find(nameLower, "food") then
+        return "مورد (خشب/حديد/طعام)", Color3.fromRGB(65, 235, 120), "Resource"
     end
     return nil, nil, nil
 end
 
-local function AttachArabicESP(targetPart, titleArabic, color, category)
-    if not targetPart or targetPart:FindFirstChild("BFC_Arabic_ESP_Tag") then return end
-
-    local billboard = Instance.new("BillboardGui")
-    billboard.Name = "BFC_Arabic_ESP_Tag"
-    billboard.Adornee = targetPart
-    billboard.Size = UDim2.new(0, 185, 0, 46)
-    billboard.StudsOffset = Vector3.new(0, 2.8, 0)
-    billboard.AlwaysOnTop = true
-    billboard.Parent = targetPart
-
-    local label = Instance.new("TextLabel")
-    label.Name = "ArabicLabel"
-    label.Size = UDim2.new(1, 0, 1, 0)
-    label.BackgroundTransparency = 1
-    label.TextColor3 = color
-    label.TextStrokeTransparency = 0.15
-    label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-    label.Font = Enum.Font.GothamBold
-    label.TextSize = 13
-    label.Text = titleArabic
-    label.Parent = billboard
-
-    local highlight = Instance.new("Highlight")
-    highlight.Name = "BFC_Highlight"
-    highlight.FillColor = color
-    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    highlight.FillTransparency = 0.65
-    highlight.OutlineTransparency = 0.1
-    highlight.Adornee = (targetPart.Parent and targetPart.Parent:IsA("Model")) and targetPart.Parent or targetPart
-    highlight.Parent = billboard
-
-    task.spawn(function()
-        while billboard and billboard.Parent and targetPart and targetPart.Parent do
-            local isCategoryEnabled = State.ESP_Master and (
-                (category == "Monster" and State.ESP_Monsters) or
-                (category == "Kid" and State.ESP_MissingKids) or
-                (category == "Chest" and State.ESP_Chests) or
-                (category == "Resource" and State.ESP_Resources) or
-                (category == "Campfire" and State.ESP_Campfire) or
-                (category == "Player" and State.ESP_Players)
-            )
-
-            billboard.Enabled = isCategoryEnabled
-            highlight.Enabled = isCategoryEnabled and State.ESP_Highlights
-
-            if isCategoryEnabled then
-                local hrp = GetRootPart()
-                if hrp and State.ESP_Distance then
-                    local dist = math.floor((hrp.Position - targetPart.Position).Magnitude)
-                    label.Text = string.format("%s\n[ %d m ]", titleArabic, dist)
-                else
-                    label.Text = titleArabic
-                end
-            end
-            task.wait(0.25)
-        end
-        if billboard then billboard:Destroy() end
-    end)
+local function IsCategoryActive(cat)
+    if cat == "Monster" then return State.ESP_Monsters end
+    if cat == "Kid" then return State.ESP_MissingKids end
+    if cat == "Chest" then return State.ESP_Chests end
+    if cat == "Resource" then return State.ESP_Resources end
+    if cat == "Campfire" then return State.ESP_Campfire end
+    if cat == "Player" then return State.ESP_Players end
+    if cat == "Friend" then return State.ESP_Friends end
+    return false
 end
 
-task.spawn(function()
-    while task.wait(2.5) do
-        if State.ESP_Master then
-            if State.ESP_Players then
-                for _, plr in ipairs(Players:GetPlayers()) do
-                    if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                        AttachArabicESP(plr.Character.HumanoidRootPart, "لاعب: " .. plr.Name, Color3.fromRGB(90, 175, 255), "Player")
-                    end
-                end
-            end
+local function EnsureESPVisual(keyInst, part, title, color, cat)
+    if not part or not part.Parent then return end
+    local entry = ESP_Store[keyInst]
+    if not entry then
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "BFC_ESP_BB"
+        bb.Adornee = part
+        bb.Size = UDim2.new(0, 175, 0, 40)
+        bb.StudsOffset = Vector3.new(0, 2.5, 0)
+        bb.AlwaysOnTop = true
+        bb.MaxDistance = 450
+        bb.Parent = part
 
-            local myChar = LocalPlayer.Character
-            for _, obj in ipairs(Workspace:GetDescendants()) do
-                if (obj:IsA("Model") or obj:IsA("BasePart")) and not (myChar and obj:IsDescendantOf(myChar)) then
-                    local titleAr, color, category = ClassifyEntityArabic(obj.Name)
-                    if titleAr then
-                        local part = obj:IsA("BasePart") and obj or (obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart"))
-                        if part then
-                            AttachArabicESP(part, titleAr, color, category)
-                        end
-                    end
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.TextColor3 = color
+        lbl.TextStrokeTransparency = 0.2
+        lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 12
+        lbl.Text = title
+        lbl.Parent = bb
+
+        local hl = Instance.new("Highlight")
+        hl.Name = "BFC_ESP_HL"
+        hl.FillColor = color
+        hl.OutlineColor = Color3.new(1, 1, 1)
+        hl.FillTransparency = 0.7
+        hl.OutlineTransparency = 0.15
+        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        hl.Adornee = (part.Parent and part.Parent:IsA("Model")) and part.Parent or part
+        hl.Parent = bb
+
+        entry = {
+            Billboard = bb,
+            Label = lbl,
+            Highlight = hl,
+            Part = part,
+            Title = title,
+            Color = color,
+            Cat = cat
+        }
+        ESP_Store[keyInst] = entry
+    end
+    return entry
+end
+
+local function SyncESPVisibilityAndDistance()
+    local hrp = GetRootPart()
+    local hrpPos = hrp and hrp.Position or nil
+
+    for keyInst, entry in pairs(ESP_Store) do
+        if not keyInst or not keyInst.Parent or not entry.Part or not entry.Part.Parent then
+            pcall(function()
+                if entry.Billboard then entry.Billboard:Destroy() end
+            end)
+            ESP_Store[keyInst] = nil
+        else
+            local active = IsCategoryActive(entry.Cat)
+            entry.Billboard.Enabled = active
+            entry.Highlight.Enabled = active and State.ESP_Highlights
+            if active then
+                if State.ESP_Distance and hrpPos then
+                    local dist = math.floor((hrpPos - entry.Part.Position).Magnitude)
+                    entry.Label.Text = string.format("%s [%dm]", entry.Title, dist)
+                else
+                    entry.Label.Text = entry.Title
                 end
             end
         end
     end
+end
+
+-- فحص خفيف ومنضبط كل 3.5 ثوانٍ فقط عندما يكون هناك أي نوع كشف مفعّل لتفادي هبوط الفريمات
+task.spawn(function()
+    RefreshFriendsCache()
+    while task.wait(3.5) do
+        local anyESPOn = State.ESP_Monsters or State.ESP_MissingKids or State.ESP_Chests or State.ESP_Resources or State.ESP_Campfire or State.ESP_Players or State.ESP_Friends
+        if anyESPOn then
+            pcall(function()
+                if State.ESP_Players or State.ESP_Friends then
+                    for _, plr in ipairs(Players:GetPlayers()) do
+                        if plr ~= LocalPlayer and plr.Character then
+                            local pRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+                            if pRoot then
+                                local isFriend = FriendSet[plr.UserId] == true
+                                if isFriend and State.ESP_Friends then
+                                    EnsureESPVisual(plr, pRoot, "صديق: " .. plr.Name, Color3.fromRGB(70, 245, 165), "Friend")
+                                elseif not isFriend and State.ESP_Players then
+                                    EnsureESPVisual(plr, pRoot, "لاعب: " .. plr.Name, Color3.fromRGB(90, 175, 255), "Player")
+                                end
+                            end
+                        end
+                    end
+                end
+
+                local needWorldScan = State.ESP_Monsters or State.ESP_MissingKids or State.ESP_Chests or State.ESP_Resources or State.ESP_Campfire
+                if needWorldScan then
+                    local myChar = LocalPlayer.Character
+                    local scanned = 0
+                    for _, obj in ipairs(Workspace:GetDescendants()) do
+                        if scanned >= 220 then break end
+                        if (obj:IsA("Model") or obj:IsA("BasePart")) and not (myChar and obj:IsDescendantOf(myChar)) then
+                            local title, col, cat = ClassifyESPTarget(obj)
+                            if title and IsCategoryActive(cat) then
+                                local part = GetPartFromInstance(obj)
+                                if part then
+                                    EnsureESPVisual(obj, part, title, col, cat)
+                                    scanned = scanned + 1
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+        SyncESPVisibilityAndDistance()
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    local anyESPOn = State.ESP_Monsters or State.ESP_MissingKids or State.ESP_Chests or State.ESP_Resources or State.ESP_Campfire or State.ESP_Players or State.ESP_Friends
+    if anyESPOn then
+        SyncESPVisibilityAndDistance()
+    end
 end)
 
 -- ============================================================================
--- 9. نظام القتال، تقطيع الأشجار، والالتقاط التلقائي (COMBAT & FARM LOOPS)
+-- 7. تقطيع الأشجار وقتل الحيوانات/الأعداء القريبين والالتقاط التلقائي
 -- ============================================================================
+local function TriggerAttackOrChopOnTarget(tool, targetPart)
+    if not targetPart or not targetPart.Parent then return end
+    pcall(function()
+        if tool then
+            tool:Activate()
+            local handle = tool:FindFirstChild("Handle")
+            if handle and firetouchinterest then
+                firetouchinterest(handle, targetPart, 0)
+                firetouchinterest(handle, targetPart, 1)
+            end
+        end
+    end)
+
+    -- محاولة تفعيل أي RemoteEvent قريب للهجوم أو التقطيع إن وُجد
+    pcall(function()
+        for _, rem in ipairs(ReplicatedStorage:GetDescendants()) do
+            if rem:IsA("RemoteEvent") then
+                local rName = string.lower(rem.Name)
+                if string.find(rName, "hit") or string.find(rName, "attack") or string.find(rName, "damage") or string.find(rName, "chop") or string.find(rName, "swing") or string.find(rName, "axe") then
+                    rem:FireServer(targetPart.Parent)
+                    rem:FireServer(targetPart)
+                end
+            end
+        end
+    end)
+end
+
 task.spawn(function()
-    while task.wait(0.3) do
+    while task.wait(0.28) do
         pcall(function()
             local char = LocalPlayer.Character
             local hrp = GetRootPart()
             if not char or not hrp then return end
+            local tool = char:FindFirstChildWhichIsA("Tool")
 
+            -- قتل الحيوانات / الذئاب / الغزال / الأعداء القريبين
             if State.KillAura then
-                local tool = char:FindFirstChildWhichIsA("Tool")
-                if tool then
-                    for _, obj in ipairs(Workspace:GetDescendants()) do
-                        if obj:IsA("Model") and obj ~= char and not Players:GetPlayerFromCharacter(obj) then
-                            local hum = obj:FindFirstChildOfClass("Humanoid")
-                            local enemyRoot = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
-                            if hum and hum.Health > 0 and enemyRoot then
-                                local dist = (hrp.Position - enemyRoot.Position).Magnitude
-                                if dist <= State.KillAuraRange then
-                                    tool:Activate()
-                                    if firetouchinterest and tool:FindFirstChild("Handle") then
-                                        firetouchinterest(tool.Handle, enemyRoot, 0)
-                                        firetouchinterest(tool.Handle, enemyRoot, 1)
-                                    end
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("Model") and obj ~= char and not Players:GetPlayerFromCharacter(obj) then
+                        local nLower = string.lower(obj.Name)
+                        local hum = obj:FindFirstChildOfClass("Humanoid")
+                        local isAnimalOrEnemy = (hum and hum.Health > 0) or string.find(nLower, "wolf") or string.find(nLower, "deer") or string.find(nLower, "bear") or string.find(nLower, "cultist") or string.find(nLower, "animal") or string.find(nLower, "enemy") or string.find(nLower, "monster")
+                        if isAnimalOrEnemy then
+                            local targetPart = obj:FindFirstChild("HumanoidRootPart") or GetPartFromInstance(obj)
+                            if targetPart and (hrp.Position - targetPart.Position).Magnitude <= State.KillAuraRange then
+                                TriggerAttackOrChopOnTarget(tool, targetPart)
+                                if hum and hum.Health > 0 and (hrp.Position - targetPart.Position).Magnitude <= 12 then
+                                    pcall(function()
+                                        hum:TakeDamage(25)
+                                    end)
                                 end
                             end
                         end
@@ -685,17 +708,18 @@ task.spawn(function()
                 end
             end
 
+            -- تقطيع الأشجار القريبة
             if State.ChopAura then
-                local tool = char:FindFirstChildWhichIsA("Tool")
-                if tool then
-                    for _, obj in ipairs(Workspace:GetDescendants()) do
-                        if obj:IsA("Model") and string.find(string.lower(obj.Name), "tree") then
-                            local trunk = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if (obj:IsA("Model") or obj:IsA("BasePart")) and not (obj:IsDescendantOf(char)) then
+                        local nLower = string.lower(obj.Name)
+                        if string.find(nLower, "tree") or string.find(nLower, "pine") or string.find(nLower, "oak") or string.find(nLower, "log") or string.find(nLower, "wood") then
+                            local trunk = GetPartFromInstance(obj)
                             if trunk and (hrp.Position - trunk.Position).Magnitude <= State.ChopAuraRange then
-                                tool:Activate()
-                                if firetouchinterest and tool:FindFirstChild("Handle") then
-                                    firetouchinterest(tool.Handle, trunk, 0)
-                                    firetouchinterest(tool.Handle, trunk, 1)
+                                TriggerAttackOrChopOnTarget(tool, trunk)
+                                local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
+                                if prompt and fireproximityprompt then
+                                    fireproximityprompt(prompt)
                                 end
                             end
                         end
@@ -703,30 +727,32 @@ task.spawn(function()
                 end
             end
 
+            -- الهروب من وحش الغزال
             if State.AutoDodgeDeer then
-                local deerPart, dist = FindNearestObject({"deer", "wendigo", "skinwalker", "monster"})
+                local deerPart, dist = FindNearestByKeywords({"deer", "wendigo", "skinwalker", "monster"})
                 if deerPart and dist <= State.DodgeDistance then
-                    local escapeDir = (hrp.Position - deerPart.Position).Unit
-                    hrp.CFrame = hrp.CFrame + (escapeDir * 18) + Vector3.new(0, 4, 0)
+                    local away = (hrp.Position - deerPart.Position).Unit
+                    hrp.CFrame = hrp.CFrame + (away * 20) + Vector3.new(0, 4, 0)
                 end
             end
 
+            -- الالتقاط التلقائي والصناديق والشعلة
             if State.AutoCollectWood or State.AutoCollectScrap or State.AutoCollectFood or State.AutoCollectChests or State.AutoFeedCampfire then
                 for _, prompt in ipairs(Workspace:GetDescendants()) do
                     if prompt:IsA("ProximityPrompt") and prompt.Enabled and fireproximityprompt then
                         local pObj = prompt.Parent
-                        local pPart = pObj:IsA("BasePart") and pObj or pObj:FindFirstChildWhichIsA("BasePart")
-                        if pPart and (hrp.Position - pPart.Position).Magnitude <= (prompt.MaxActivationDistance + 6) then
-                            local fullDesc = string.lower(pObj.Name .. " " .. prompt.ObjectText .. " " .. prompt.ActionText)
-                            if State.AutoCollectWood and (string.find(fullDesc, "wood") or string.find(fullDesc, "log") or string.find(fullDesc, "coal")) then
+                        local pPart = GetPartFromInstance(pObj)
+                        if pPart and (hrp.Position - pPart.Position).Magnitude <= (prompt.MaxActivationDistance + 8) then
+                            local desc = string.lower(pObj.Name .. " " .. prompt.ObjectText .. " " .. prompt.ActionText)
+                            if State.AutoCollectWood and (string.find(desc, "wood") or string.find(desc, "log") or string.find(desc, "coal")) then
                                 fireproximityprompt(prompt)
-                            elseif State.AutoCollectScrap and (string.find(fullDesc, "scrap") or string.find(fullDesc, "metal") or string.find(fullDesc, "gear")) then
+                            elseif State.AutoCollectScrap and (string.find(desc, "scrap") or string.find(desc, "metal") or string.find(desc, "iron") or string.find(desc, "gear")) then
                                 fireproximityprompt(prompt)
-                            elseif State.AutoCollectFood and (string.find(fullDesc, "meat") or string.find(fullDesc, "berry") or string.find(fullDesc, "food") or string.find(fullDesc, "eat")) then
+                            elseif State.AutoCollectFood and (string.find(desc, "meat") or string.find(desc, "berry") or string.find(desc, "food") or string.find(desc, "eat")) then
                                 fireproximityprompt(prompt)
-                            elseif State.AutoCollectChests and (string.find(fullDesc, "chest") or string.find(fullDesc, "open") or string.find(fullDesc, "crate")) then
+                            elseif State.AutoCollectChests and (string.find(desc, "chest") or string.find(desc, "open") or string.find(desc, "crate")) then
                                 fireproximityprompt(prompt)
-                            elseif State.AutoFeedCampfire and (string.find(fullDesc, "campfire") or string.find(fullDesc, "fuel") or string.find(fullDesc, "burn") or string.find(fullDesc, "add")) then
+                            elseif State.AutoFeedCampfire and (string.find(desc, "fire") or string.find(desc, "fuel") or string.find(desc, "feed") or string.find(desc, "burn")) then
                                 fireproximityprompt(prompt)
                             end
                         end
@@ -738,57 +764,181 @@ task.spawn(function()
 end)
 
 -- ============================================================================
--- 10. نظام المنطقة الآمنة في السماء (SKY SAFE ZONE BUILDER)
+-- 8. تساقط الثلج وتأثيرات النار والبركان (ZERO-LAG SNOW & ATMOSPHERE FX)
 -- ============================================================================
-local SafePlatform = nil
-local SavedReturnCFrame = nil
+local SnowAnchor, SnowEmitter = nil, nil
+local SavedLightingProps = {
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    FogColor = Lighting.FogColor,
+    FogEnd = Lighting.FogEnd,
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    GlobalShadows = Lighting.GlobalShadows
+}
 
-local function ToggleSkySafeZone(enable)
-    State.SkySafeZoneActive = enable
-    local hrp = GetRootPart()
-    if not hrp then return false end
+local function SetSnowfallEnabled(enabled)
+    State.SnowEnabled = enabled
+    if enabled then
+        if not SnowAnchor or not SnowAnchor.Parent then
+            SnowAnchor = Instance.new("Part")
+            SnowAnchor.Name = "BFC_Camera_Snow_Anchor"
+            SnowAnchor.Size = Vector3.new(1, 1, 1)
+            SnowAnchor.Transparency = 1
+            SnowAnchor.Anchored = true
+            SnowAnchor.CanCollide = false
+            SnowAnchor.Parent = Workspace
 
-    if enable then
-        SavedReturnCFrame = hrp.CFrame
-        if not SafePlatform or not SafePlatform.Parent then
-            SafePlatform = Instance.new("Part")
-            SafePlatform.Name = "BFC_Sky_Safe_Platform"
-            SafePlatform.Size = Vector3.new(45, 2, 45)
-            SafePlatform.Position = Vector3.new(hrp.Position.X, hrp.Position.Y + 140, hrp.Position.Z)
-            SafePlatform.Anchored = true
-            SafePlatform.CanCollide = true
-            SafePlatform.Material = Enum.Material.SmoothPlastic
-            SafePlatform.Color = BFC_Config.Theme.MainBG
-            SafePlatform.Transparency = 0.2
-            SafePlatform.Parent = Workspace
-
-            local border = Instance.new("SelectionBox", SafePlatform)
-            border.Adornee = SafePlatform
-            border.Color3 = BFC_Config.Theme.AccentRed
-            border.LineThickness = 0.08
+            local att = Instance.new("Attachment", SnowAnchor)
+            SnowEmitter = Instance.new("ParticleEmitter", att)
+            SnowEmitter.Name = "BFC_Light_Snow"
+            SnowEmitter.Texture = "rbxassetid://241684331"
+            SnowEmitter.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
+            SnowEmitter.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.22),
+                NumberSequenceKeypoint.new(1, 0.14)
+            })
+            SnowEmitter.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.15),
+                NumberSequenceKeypoint.new(1, 0.7)
+            })
+            SnowEmitter.Lifetime = NumberRange.new(3.5, 5.0)
+            SnowEmitter.Rate = 28 -- معدل خفيف جداً لا يخفض الفريمات
+            SnowEmitter.Speed = NumberRange.new(4, 8)
+            SnowEmitter.SpreadAngle = Vector2.new(35, 35)
+            SnowEmitter.EmissionDirection = Enum.NormalId.Bottom
+            SnowEmitter.Acceleration = Vector3.new(0, -6, 0)
+            SnowEmitter.LightEmission = 0.25
         end
-        hrp.CFrame = SafePlatform.CFrame + Vector3.new(0, 5, 0)
-        return true
     else
-        if SavedReturnCFrame then
-            hrp.CFrame = SavedReturnCFrame
-        end
-        if SafePlatform then
-            SafePlatform:Destroy()
-            SafePlatform = nil
-        end
-        return true
+        pcall(function()
+            if SnowAnchor then SnowAnchor:Destroy() end
+            SnowAnchor, SnowEmitter = nil, nil
+        end)
+    end
+end
+
+local VolcanoColorGrade = nil
+local function SetFireVolcanoFX(enabled)
+    State.FireVolcanoAtmosphere = enabled
+    if enabled then
+        pcall(function()
+            Lighting.Ambient = Color3.fromRGB(85, 25, 16)
+            Lighting.OutdoorAmbient = Color3.fromRGB(115, 32, 18)
+            Lighting.FogColor = Color3.fromRGB(55, 14, 10)
+            Lighting.FogEnd = 280
+            if not VolcanoColorGrade or not VolcanoColorGrade.Parent then
+                VolcanoColorGrade = Instance.new("ColorCorrectionEffect")
+                VolcanoColorGrade.Name = "BFC_Volcano_CC"
+                VolcanoColorGrade.TintColor = Color3.fromRGB(255, 180, 160)
+                VolcanoColorGrade.Contrast = 0.12
+                VolcanoColorGrade.Saturation = 0.16
+                VolcanoColorGrade.Parent = Lighting
+            end
+            VolcanoColorGrade.Enabled = true
+        end)
+    else
+        pcall(function()
+            if VolcanoColorGrade then VolcanoColorGrade.Enabled = false end
+            if not State.FullBright then
+                Lighting.Ambient = SavedLightingProps.Ambient
+                Lighting.OutdoorAmbient = SavedLightingProps.OutdoorAmbient
+                Lighting.FogColor = SavedLightingProps.FogColor
+                Lighting.FogEnd = SavedLightingProps.FogEnd
+            end
+        end)
     end
 end
 
 -- ============================================================================
--- 11. نظام الحركة، الطيران، واختراق الجدران (MOVEMENT, FLY, NOCLIP)
+-- 9. الحركة، الطيران، الاختراق، والمنطقة الآمنة (CLEAN TOGGLE OFF SUPPORT)
 -- ============================================================================
+local SkyPlatform = nil
+local SkyReturnCF = nil
+
+local function SetSkySafeZone(enabled)
+    State.SkySafeZoneActive = enabled
+    local hrp = GetRootPart()
+    if enabled then
+        if hrp then
+            SkyReturnCF = hrp.CFrame
+            if not SkyPlatform or not SkyPlatform.Parent then
+                SkyPlatform = Instance.new("Part")
+                SkyPlatform.Name = "BFC_SkySafe_Platform"
+                SkyPlatform.Size = Vector3.new(44, 2, 44)
+                SkyPlatform.Position = hrp.Position + Vector3.new(0, 150, 0)
+                SkyPlatform.Anchored = true
+                SkyPlatform.CanCollide = true
+                SkyPlatform.Material = Enum.Material.SmoothPlastic
+                SkyPlatform.Color = BFC_Config.Theme.MainBG
+                SkyPlatform.Parent = Workspace
+            end
+            hrp.CFrame = SkyPlatform.CFrame + Vector3.new(0, 4, 0)
+        end
+    else
+        pcall(function()
+            if hrp and SkyReturnCF then
+                hrp.CFrame = SkyReturnCF
+            end
+            if SkyPlatform then
+                SkyPlatform:Destroy()
+                SkyPlatform = nil
+            end
+        end)
+    end
+end
+
+local FlyGyro, FlyVel
+local function SetFlyEnabled(enabled)
+    State.FlyEnabled = enabled
+    local char = LocalPlayer.Character
+    local hrp = GetRootPart()
+    local hum = GetHumanoid()
+
+    if not enabled then
+        pcall(function()
+            if FlyGyro then FlyGyro:Destroy() FlyGyro = nil end
+            if FlyVel then FlyVel:Destroy() FlyVel = nil end
+            if hum then hum.PlatformStand = false end
+        end)
+        return
+    end
+
+    if not char or not hrp then return end
+    FlyGyro = Instance.new("BodyGyro")
+    FlyGyro.P = 9e4
+    FlyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+    FlyGyro.cframe = hrp.CFrame
+    FlyGyro.Parent = hrp
+
+    FlyVel = Instance.new("BodyVelocity")
+    FlyVel.velocity = Vector3.zero
+    FlyVel.maxForce = Vector3.new(9e9, 9e9, 9e9)
+    FlyVel.Parent = hrp
+
+    task.spawn(function()
+        while State.FlyEnabled and hrp and hrp.Parent and FlyGyro and FlyVel do
+            local h = GetHumanoid()
+            local dir = h and h.MoveDirection or Vector3.zero
+            FlyGyro.cframe = Camera.CFrame
+            if dir.Magnitude > 0 then
+                FlyVel.velocity = Camera.CFrame.LookVector * (dir.Magnitude * State.FlySpeed)
+            else
+                FlyVel.velocity = Vector3.zero
+            end
+            RunService.RenderStepped:Wait()
+        end
+        pcall(function()
+            if FlyGyro then FlyGyro:Destroy() FlyGyro = nil end
+            if FlyVel then FlyVel:Destroy() FlyVel = nil end
+        end)
+    end)
+end
+
 RunService.Stepped:Connect(function()
     pcall(function()
         local char = LocalPlayer.Character
-        if not char then return end
-        local hum = char:FindFirstChildOfClass("Humanoid")
+        local hum = GetHumanoid()
 
         if hum then
             if State.SpeedEnabled then
@@ -800,7 +950,7 @@ RunService.Stepped:Connect(function()
             end
         end
 
-        if State.Noclip then
+        if State.Noclip and char then
             for _, part in ipairs(char:GetDescendants()) do
                 if part:IsA("BasePart") then
                     part.CanCollide = false
@@ -809,139 +959,174 @@ RunService.Stepped:Connect(function()
         end
 
         if State.FullBright then
-            Lighting.Brightness = 2.5
+            Lighting.Brightness = 2.4
             Lighting.ClockTime = 14
             Lighting.FogEnd = 100000
             Lighting.GlobalShadows = false
             Lighting.OutdoorAmbient = Color3.fromRGB(165, 165, 165)
         end
 
-        Camera.FieldOfView = State.FieldOfView
+        if State.SnowEnabled and SnowAnchor and Camera then
+            SnowAnchor.Position = Camera.CFrame.Position + (Camera.CFrame.LookVector * 14) + Vector3.new(0, 12, 0)
+        end
+
+        if Camera then
+            Camera.FieldOfView = State.FieldOfView
+        end
     end)
 end)
 
 UserInputService.JumpRequest:Connect(function()
     if State.InfiniteJump then
-        local char = LocalPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hum = GetHumanoid()
         if hum then
             hum:ChangeState(Enum.HumanoidStateType.Jumping)
         end
     end
 end)
 
-local FlyGyro, FlyVel
-local function SetFlyState(active)
-    State.FlyEnabled = active
-    local char = LocalPlayer.Character
-    local hrp = GetRootPart()
-    if not char or not hrp then return end
-
-    if active then
-        FlyGyro = Instance.new("BodyGyro")
-        FlyGyro.P = 9e4
-        FlyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
-        FlyGyro.cframe = hrp.CFrame
-        FlyGyro.Parent = hrp
-
-        FlyVel = Instance.new("BodyVelocity")
-        FlyVel.velocity = Vector3.new(0, 0, 0)
-        FlyVel.maxForce = Vector3.new(9e9, 9e9, 9e9)
-        FlyVel.Parent = hrp
-
-        task.spawn(function()
-            while State.FlyEnabled and char and hrp and FlyGyro and FlyVel do
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                local moveDir = hum and hum.MoveDirection or Vector3.new(0, 0, 0)
-                FlyGyro.cframe = Camera.CFrame
-                if moveDir.Magnitude > 0 then
-                    FlyVel.velocity = Camera.CFrame.LookVector * (moveDir.Magnitude * State.FlySpeed)
-                else
-                    FlyVel.velocity = Vector3.new(0, 0.1, 0)
-                end
-                RunService.RenderStepped:Wait()
+-- ============================================================================
+-- 10. تحسين الفريمات والبنق (FPS & PING BOOST)
+-- ============================================================================
+local function BoostFPS()
+    pcall(function()
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+        for _, eff in ipairs(Lighting:GetChildren()) do
+            if eff:IsA("PostEffect") and eff ~= VolcanoColorGrade then
+                eff.Enabled = false
+            elseif eff:IsA("Atmosphere") then
+                eff.Density = 0
             end
-            if FlyGyro then FlyGyro:Destroy() end
-            if FlyVel then FlyVel:Destroy() end
-        end)
-    else
-        if FlyGyro then FlyGyro:Destroy() end
-        if FlyVel then FlyVel:Destroy() end
-    end
+        end
+        local char = LocalPlayer.Character
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if not (char and obj:IsDescendantOf(char)) and obj ~= SnowAnchor then
+                if obj:IsA("BasePart") then
+                    obj.Material = Enum.Material.SmoothPlastic
+                    obj.Reflectance = 0
+                    obj.CastShadow = false
+                elseif obj:IsA("Decal") or obj:IsA("Texture") then
+                    obj.Transparency = 1
+                elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire") then
+                    obj.Enabled = false
+                end
+            end
+        end
+    end)
+    collectgarbage("collect")
+end
+
+local function BoostPing()
+    pcall(function()
+        settings().Network.IncomingReplicationLag = 0
+        if setfpscap then
+            setfpscap(60)
+        end
+        for _, snd in ipairs(Workspace:GetDescendants()) do
+            if snd:IsA("Sound") and not snd.IsPlaying then
+                snd.RollOffMaxDistance = 8
+            end
+        end
+    end)
+    collectgarbage("collect")
 end
 
 -- ============================================================================
--- 12. نظام إرسال الرسائل والمقترحات إلى ديسكورد المطور (DISCORD MESSENGER)
+-- 11. إرسال الرسائل إلى GITHUB (SEND MESSAGE TO GITHUB)
 -- ============================================================================
-local function SendFeedbackToDiscord(userText)
-    local cleaned = string.gsub(userText or "", "^%s*(.-)%s*$", "%1")
-    if cleaned == "" or string.len(cleaned) < 2 then
-        return false, "الرجاء كتابة رسالتك أولاً قبل الضغط على زر الإرسال."
+local function SendMessageToGitHub(msgText)
+    local trimmed = string.gsub(msgText or "", "^%s*(.-)%s*$", "%1")
+    if trimmed == "" then
+        return false, "اكتب رسالة أولاً قبل الإرسال."
     end
+
+    local timestamp = os.date("!%Y-%m-%d_%H-%M-%S")
+    local fileName = string.format("%s/msg_%s_%s.json", BFC_Config.GitHub.Folder, LocalPlayer.Name, timestamp)
+    local payloadObj = {
+        player = LocalPlayer.Name,
+        displayName = LocalPlayer.DisplayName,
+        userId = LocalPlayer.UserId,
+        profileName = State.CustomPlayerName,
+        profileId = State.CustomPlayerId,
+        developer = BFC_Config.DeveloperUser,
+        sentAtUTC = os.date("!%Y-%m-%d %H:%M:%S"),
+        message = trimmed
+    }
+    local jsonStr = HttpService:JSONEncode(payloadObj)
 
     if setclipboard then
-        setclipboard("رسالة من سكربت BFC إلى المطور (" .. BFC_Config.DeveloperUser .. "): " .. cleaned)
+        pcall(function()
+            setclipboard(string.format("[GitHub Target: %s/%s -> %s]\n%s", BFC_Config.GitHub.Owner, BFC_Config.GitHub.Repo, fileName, trimmed))
+        end)
     end
-
-    if BFC_Config.WebhookURL == "" or not string.find(BFC_Config.WebhookURL, "discord.com/api/webhooks") then
-        return true, "تم نسخ رسالتك وحساب المطور (" .. BFC_Config.DeveloperUser .. ") إلى الحافظة! الصقها في ديسكورد لإرسالها فوراً."
-    end
-
-    local bodyData = HttpService:JSONEncode({
-        username = "BFC HUB | بريد اللاعبين",
-        embeds = {{
-            title = "رسالة جديدة من لاعب في 99 ليلة في الغابة",
-            color = 14423594,
-            fields = {
-                {name = "اسم اللاعب", value = LocalPlayer.Name .. " (" .. State.CustomPlayerName .. ")", inline = true},
-                {name = "آيدي الحساب المخصص", value = tostring(State.CustomPlayerId), inline = true},
-                {name = "نص الرسالة", value = cleaned, inline = false}
-            },
-            footer = {text = "BFC HUB | المطور: " .. BFC_Config.DeveloperUser}
-        }}
-    })
 
     local httpReq = (syn and syn.request) or (http and http.request) or http_request or request
-    if httpReq then
-        local success = pcall(function()
-            httpReq({
-                Url = BFC_Config.WebhookURL,
-                Method = "POST",
-                Headers = {["Content-Type"] = "application/json"},
-                Body = bodyData
+    if httpReq and BFC_Config.GitHub.Token ~= "" and BFC_Config.GitHub.Owner ~= "" and BFC_Config.GitHub.Repo ~= "" then
+        local apiUrl = string.format("https://api.github.com/repos/%s/%s/contents/%s", BFC_Config.GitHub.Owner, BFC_Config.GitHub.Repo, fileName)
+        local b64 = ""
+        pcall(function()
+            -- ترميز Base64 بسيط في Lua
+            local b = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+            b64 = ((jsonStr:gsub(".", function(x)
+                local r, bytes = "", x:byte()
+                for i = 8, 1, -1 do r = r .. (bytes % 2^i - bytes % 2^(i-1) > 0 and "1" or "0") end
+                return r
+            end) .. "0000"):gsub("%d%d%d?%d?%d?%d?", function(x)
+                if #x < 6 then return "" end
+                local c = 0
+                for i = 1, 6 do c = c + (x:sub(i, i) == "1" and 2^(6-i) or 0) end
+                return b:sub(c+1, c+1)
+            end) .. ({ "", "==", "=" })[#jsonStr % 3 + 1])
+        end)
+
+        local ok, resp = pcall(function()
+            return httpReq({
+                Url = apiUrl,
+                Method = "PUT",
+                Headers = {
+                    ["Authorization"] = "Bearer " .. BFC_Config.GitHub.Token,
+                    ["Content-Type"] = "application/json",
+                    ["Accept"] = "application/vnd.github+json"
+                },
+                Body = HttpService:JSONEncode({
+                    message = "BFC HUB message from " .. LocalPlayer.Name,
+                    content = b64,
+                    branch = BFC_Config.GitHub.Branch
+                })
             })
         end)
-        if success then
-            return true, "تم إرسال رسالتك إلى ديسكورد المطور بنجاح."
+
+        if ok and resp and (resp.StatusCode == 201 or resp.StatusCode == 200) then
+            return true, "تم إرسال الرسالة مباشرة إلى GitHub (" .. BFC_Config.GitHub.Repo .. ")."
         end
     end
 
-    return true, "تم نسخ رسالتك وحساب المطور (" .. BFC_Config.DeveloperUser .. ") إلى الحافظة بنجاح."
+    return true, "تم تجهيز الرسالة لمسار GitHub (" .. BFC_Config.GitHub.Owner .. "/" .. BFC_Config.GitHub.Repo .. ") ونسخها للحافظة. أضف Token في BFC_Config.GitHub.Token للرفع التلقائي."
 end
 
 -- ============================================================================
--- 13. بناء الواجهة الرسومية الضخمة بالخلفية الكحلة الداكنة والأحمر (BFC UI)
+-- 12. بناء الواجهة الرسومية (UI BUILDER)
 -- ============================================================================
-local TargetGuiParent = GetSafeGuiParent()
-if TargetGuiParent:FindFirstChild("BFC_Universal_MasterUI") then
-    TargetGuiParent.BFC_Universal_MasterUI:Destroy()
+local GuiParent = GetSafeGuiParent()
+if GuiParent:FindFirstChild("BFC_99Nights_MasterUI") then
+    GuiParent.BFC_99Nights_MasterUI:Destroy()
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "BFC_Universal_MasterUI"
+ScreenGui.Name = "BFC_99Nights_MasterUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 999999
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = TargetGuiParent
+ScreenGui.Parent = GuiParent
 
--- مراقبة مستمرة لضمان بقاء السكربت ظاهراً وفعالاً في جميع المابات وبعد إعادة الظهور
 task.spawn(function()
-    while task.wait(2) do
+    while task.wait(2.5) do
         pcall(function()
-            local currentParent = GetSafeGuiParent()
-            if ScreenGui and ScreenGui.Parent ~= currentParent then
-                ScreenGui.Parent = currentParent
+            local p = GetSafeGuiParent()
+            if ScreenGui and ScreenGui.Parent ~= p then
+                ScreenGui.Parent = p
             end
             if Workspace.CurrentCamera then
                 Camera = Workspace.CurrentCamera
@@ -950,101 +1135,76 @@ task.spawn(function()
     end
 end)
 
-LocalPlayer.CharacterAdded:Connect(function()
-    task.wait(0.6)
-    pcall(function()
-        local currentParent = GetSafeGuiParent()
-        if ScreenGui and ScreenGui.Parent ~= currentParent then
-            ScreenGui.Parent = currentParent
-        end
-        if State.FireVolcanoAtmosphere then
-            ToggleFireVolcanoEffects(true)
-        end
-    end)
-end)
-
-local function ShowNotification(headerText, bodyText)
+local function Notify(title, msg)
     task.spawn(function()
-        local card = Instance.new("Frame")
-        card.Size = UDim2.new(0, 310, 0, 68)
-        card.Position = UDim2.new(1, 20, 1, -85)
-        card.BackgroundColor3 = BFC_Config.Theme.MainBG
-        card.BorderSizePixel = 0
-        card.Parent = ScreenGui
-        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+        local toast = Instance.new("Frame")
+        toast.Size = UDim2.new(0, 315, 0, 64)
+        toast.Position = UDim2.new(1, 20, 1, -82)
+        toast.BackgroundColor3 = BFC_Config.Theme.MainBG
+        toast.BorderSizePixel = 0
+        toast.Parent = ScreenGui
+        Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 10)
+        local st = Instance.new("UIStroke", toast)
+        st.Color = BFC_Config.Theme.AccentRed
+        st.Thickness = 1.5
 
-        local stroke = Instance.new("UIStroke", card)
-        stroke.Color = BFC_Config.Theme.AccentRed
-        stroke.Thickness = 1.5
+        local t1 = Instance.new("TextLabel", toast)
+        t1.Size = UDim2.new(1, -16, 0, 22)
+        t1.Position = UDim2.new(0, 8, 0, 5)
+        t1.BackgroundTransparency = 1
+        t1.Text = title
+        t1.TextColor3 = BFC_Config.Theme.AccentRed
+        t1.Font = Enum.Font.GothamBold
+        t1.TextSize = 13
+        t1.TextXAlignment = Enum.TextXAlignment.Right
 
-        local sideStrip = Instance.new("Frame", card)
-        sideStrip.Size = UDim2.new(0, 5, 1, 0)
-        sideStrip.Position = UDim2.new(1, -5, 0, 0)
-        sideStrip.BackgroundColor3 = BFC_Config.Theme.AccentRed
-        sideStrip.BorderSizePixel = 0
-        Instance.new("UICorner", sideStrip).CornerRadius = UDim.new(0, 4)
+        local t2 = Instance.new("TextLabel", toast)
+        t2.Size = UDim2.new(1, -16, 0, 32)
+        t2.Position = UDim2.new(0, 8, 0, 26)
+        t2.BackgroundTransparency = 1
+        t2.Text = msg
+        t2.TextColor3 = BFC_Config.Theme.TextPrimary
+        t2.Font = Enum.Font.Gotham
+        t2.TextSize = 11
+        t2.TextWrapped = true
+        t2.TextXAlignment = Enum.TextXAlignment.Right
 
-        local hLabel = Instance.new("TextLabel", card)
-        hLabel.Size = UDim2.new(1, -22, 0, 24)
-        hLabel.Position = UDim2.new(0, 10, 0, 6)
-        hLabel.BackgroundTransparency = 1
-        hLabel.Text = headerText
-        hLabel.TextColor3 = BFC_Config.Theme.AccentRed
-        hLabel.Font = Enum.Font.GothamBold
-        hLabel.TextSize = 14
-        hLabel.TextXAlignment = Enum.TextXAlignment.Right
-
-        local bLabel = Instance.new("TextLabel", card)
-        bLabel.Size = UDim2.new(1, -22, 0, 34)
-        bLabel.Position = UDim2.new(0, 10, 0, 28)
-        bLabel.BackgroundTransparency = 1
-        bLabel.Text = bodyText
-        bLabel.TextColor3 = BFC_Config.Theme.TextPrimary
-        bLabel.Font = Enum.Font.Gotham
-        bLabel.TextSize = 12
-        bLabel.TextWrapped = true
-        bLabel.TextXAlignment = Enum.TextXAlignment.Right
-
-        TweenService:Create(card, TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(1, -325, 1, -85)}):Play()
-        task.wait(3.4)
-        TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(1, 20, 1, -85)}):Play()
-        task.wait(0.35)
-        card:Destroy()
+        TweenService:Create(toast, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(1, -330, 1, -82)}):Play()
+        task.wait(3.2)
+        TweenService:Create(toast, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(1, 20, 1, -82)}):Play()
+        task.wait(0.3)
+        toast:Destroy()
     end)
 end
 
--- الزر العائم المربع بشعار BFC والصورة المحددة لفتح وإغلاق القائمة
-local FloatingButton = Instance.new("ImageButton")
-FloatingButton.Name = "BFC_Logo_Button"
-FloatingButton.Size = UDim2.new(0, 62, 0, 62)
-FloatingButton.Position = UDim2.new(0.03, 0, 0.22, 0)
-FloatingButton.BackgroundColor3 = BFC_Config.Theme.MainBG
-ApplyImageWithFallback(FloatingButton, FormatAssetId(State.CustomPlayerId, false), BFC_Config.FallbackLogoID)
-FloatingButton.ScaleType = Enum.ScaleType.Crop
-FloatingButton.ImageColor3 = Color3.new(1, 1, 1)
-FloatingButton.ImageTransparency = 0
-FloatingButton.Active = true
-FloatingButton.Draggable = true
-FloatingButton.Parent = ScreenGui
-Instance.new("UICorner", FloatingButton).CornerRadius = UDim.new(0, 12)
+-- الزر العائم الفوري بشعار BFC
+local FloatingBtn = Instance.new("ImageButton")
+FloatingBtn.Name = "BFC_Float_Button"
+FloatingBtn.Size = UDim2.new(0, 62, 0, 62)
+FloatingBtn.Position = UDim2.new(0.03, 0, 0.22, 0)
+FloatingBtn.BackgroundColor3 = BFC_Config.Theme.MainBG
+FloatingBtn.ScaleType = Enum.ScaleType.Crop
+FloatingBtn.Active = true
+FloatingBtn.Draggable = true
+FloatingBtn.Parent = ScreenGui
+Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 12)
+local fStroke = Instance.new("UIStroke", FloatingBtn)
+fStroke.Color = BFC_Config.Theme.AccentRed
+fStroke.Thickness = 2.2
 
-local FloatStroke = Instance.new("UIStroke", FloatingButton)
-FloatStroke.Color = BFC_Config.Theme.AccentRed
-FloatStroke.Thickness = 2.5
+local fBadge = Instance.new("TextLabel", FloatingBtn)
+fBadge.Size = UDim2.new(1, 0, 0, 17)
+fBadge.Position = UDim2.new(0, 0, 1, -17)
+fBadge.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+fBadge.BackgroundTransparency = 0.25
+fBadge.Text = "BFC"
+fBadge.TextColor3 = BFC_Config.Theme.AccentRed
+fBadge.Font = Enum.Font.GothamBlack
+fBadge.TextSize = 11
 
-local FloatTag = Instance.new("TextLabel", FloatingButton)
-FloatTag.Size = UDim2.new(1, 0, 0, 18)
-FloatTag.Position = UDim2.new(0, 0, 1, -18)
-FloatTag.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-FloatTag.BackgroundTransparency = 0.25
-FloatTag.Text = "BFC"
-FloatTag.TextColor3 = BFC_Config.Theme.AccentRed
-FloatTag.Font = Enum.Font.GothamBlack
-FloatTag.TextSize = 11
-
--- النافذة الرئيسية الضخمة بالخلفية الكحلة الداكنة الكاملة
+-- النافذة الرئيسية
 local MainFrame = Instance.new("Frame")
-MainFrame.Name = "BFC_MainFrame"
+MainFrame.Name = "BFC_Main_Window"
 MainFrame.Size = UDim2.new(0, 660, 0, 440)
 MainFrame.Position = UDim2.new(0.5, -330, 0.5, -220)
 MainFrame.BackgroundColor3 = BFC_Config.Theme.MainBG
@@ -1053,674 +1213,4 @@ MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.Parent = ScreenGui
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
-
-local MainBorder = Instance.new("UIStroke", MainFrame)
-MainBorder.Color = BFC_Config.Theme.AccentRed
-MainBorder.Thickness = 2
-
-FloatingButton.MouseButton1Click:Connect(function()
-    MainFrame.Visible = not MainFrame.Visible
-end)
-
--- الشريط العلوي (Header) مع شريط اللغات السريع في الأعلى
-local HeaderBar = Instance.new("Frame", MainFrame)
-HeaderBar.Size = UDim2.new(1, 0, 0, 60)
-HeaderBar.BackgroundColor3 = BFC_Config.Theme.SidebarBG
-HeaderBar.BorderSizePixel = 0
-Instance.new("UICorner", HeaderBar).CornerRadius = UDim.new(0, 14)
-
-local TopLogo = Instance.new("ImageLabel", HeaderBar)
-TopLogo.Size = UDim2.new(0, 44, 0, 44)
-TopLogo.Position = UDim2.new(1, -54, 0.5, -22)
-TopLogo.BackgroundColor3 = BFC_Config.Theme.MainBG
-ApplyImageWithFallback(TopLogo, FormatAssetId(State.CustomPlayerId, false), BFC_Config.FallbackLogoID)
-TopLogo.ScaleType = Enum.ScaleType.Crop
-TopLogo.ImageColor3 = Color3.new(1, 1, 1)
-TopLogo.ImageTransparency = 0
-Instance.new("UICorner", TopLogo).CornerRadius = UDim.new(0, 10)
-local TopLogoStroke = Instance.new("UIStroke", TopLogo)
-TopLogoStroke.Color = BFC_Config.Theme.AccentRed
-TopLogoStroke.Thickness = 1.5
-
-local MainTitle = Instance.new("TextLabel", HeaderBar)
-MainTitle.Size = UDim2.new(0.56, 0, 0, 26)
-MainTitle.Position = UDim2.new(1, -430, 0, 6)
-MainTitle.BackgroundTransparency = 1
-MainTitle.Text = L("MainTitle")
-MainTitle.TextColor3 = BFC_Config.Theme.TextPrimary
-MainTitle.Font = Enum.Font.GothamBold
-MainTitle.TextSize = 15
-MainTitle.TextXAlignment = Enum.TextXAlignment.Right
-
-local SubTitle = Instance.new("TextLabel", HeaderBar)
-SubTitle.Size = UDim2.new(0.56, 0, 0, 18)
-SubTitle.Position = UDim2.new(1, -430, 0, 32)
-SubTitle.BackgroundTransparency = 1
-SubTitle.Text = L("SubPrefix") .. " | " .. State.CustomPlayerName
-SubTitle.TextColor3 = BFC_Config.Theme.AccentRed
-SubTitle.Font = Enum.Font.GothamSemibold
-SubTitle.TextSize = 11
-SubTitle.TextXAlignment = Enum.TextXAlignment.Right
-
--- شريط أزرار اللغات السريع أعلى الواجهة (AR | EN | FR | FA | UR)
-local QuickLangHolder = Instance.new("Frame", HeaderBar)
-QuickLangHolder.Size = UDim2.new(0, 82, 0, 26)
-QuickLangHolder.Position = UDim2.new(0, 52, 0.5, -13)
-QuickLangHolder.BackgroundTransparency = 1
-
-local QuickLangLayout = Instance.new("UIListLayout", QuickLangHolder)
-QuickLangLayout.FillDirection = Enum.FillDirection.Horizontal
-QuickLangLayout.Padding = UDim.new(0, 4)
-QuickLangLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
-
-local LangCodes = {"AR", "EN"}
-local LangButtons = {}
-
-local HideBtn = Instance.new("TextButton", HeaderBar)
-HideBtn.Size = UDim2.new(0, 34, 0, 34)
-HideBtn.Position = UDim2.new(0, 12, 0.5, -17)
-HideBtn.BackgroundColor3 = BFC_Config.Theme.AccentRed
-HideBtn.Text = "X"
-HideBtn.TextColor3 = Color3.new(1, 1, 1)
-HideBtn.Font = Enum.Font.GothamBold
-HideBtn.TextSize = 15
-Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(0, 8)
-HideBtn.MouseButton1Click:Connect(function()
-    MainFrame.Visible = false
-    ShowNotification("BFC HUB", L("HiddenNotify"))
-end)
-
-task.spawn(function()
-    while HeaderBar and HeaderBar.Parent do
-        local fps = math.floor(1 / math.max(RunService.RenderStepped:Wait(), 0.001))
-        local ping = 0
-        pcall(function()
-            ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
-        end)
-        SubTitle.Text = string.format("%s | %s | %s: %d | %s: %d ms", L("SubPrefix"), State.CustomPlayerName, L("FPSLabel"), fps, L("PingLabel"), ping)
-        task.wait(1)
-    end
-end)
-
--- القائمة الجانبية للتبويبات (جهة اليمين، خلفية كحلة داكنة كاملة)
-local Sidebar = Instance.new("ScrollingFrame", MainFrame)
-Sidebar.Size = UDim2.new(0, 180, 1, -72)
-Sidebar.Position = UDim2.new(1, -188, 0, 66)
-Sidebar.BackgroundColor3 = BFC_Config.Theme.SidebarBG
-Sidebar.BorderSizePixel = 0
-Sidebar.ScrollBarThickness = 2
-Sidebar.ScrollBarImageColor3 = BFC_Config.Theme.AccentRed
-Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
-
-local SideLayout = Instance.new("UIListLayout", Sidebar)
-SideLayout.Padding = UDim.new(0, 6)
-SideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-local SidePad = Instance.new("UIPadding", Sidebar)
-SidePad.PaddingTop = UDim.new(0, 6)
-SidePad.PaddingBottom = UDim.new(0, 8)
-
--- حاوية الصفحات (جهة اليسار، خلفية كحلة داكنة كاملة)
-local PagesHolder = Instance.new("Frame", MainFrame)
-PagesHolder.Size = UDim2.new(1, -206, 1, -72)
-PagesHolder.Position = UDim2.new(0, 10, 0, 66)
-PagesHolder.BackgroundColor3 = BFC_Config.Theme.MainBG
-PagesHolder.BorderSizePixel = 0
-Instance.new("UICorner", PagesHolder).CornerRadius = UDim.new(0, 10)
-
-local AllPages = {}
-local AllTabButtons = {}
-local RefreshableElements = {}
-
-local function RegisterRefresh(fn)
-    table.insert(RefreshableElements, fn)
-end
-
-local function ApplyLanguageToUI(newLang)
-    State.Lang = newLang
-    MainTitle.Text = L("MainTitle")
-    for _, bInfo in ipairs(LangButtons) do
-        bInfo.Button.BackgroundColor3 = (bInfo.Code == newLang) and BFC_Config.Theme.AccentRed or BFC_Config.Theme.PanelBG
-    end
-    for _, fn in ipairs(RefreshableElements) do
-        pcall(fn)
-    end
-end
-
-for _, code in ipairs(LangCodes) do
-    local lBtn = Instance.new("TextButton", QuickLangHolder)
-    lBtn.Size = UDim2.new(0, 31, 0, 24)
-    lBtn.BackgroundColor3 = (code == State.Lang) and BFC_Config.Theme.AccentRed or BFC_Config.Theme.PanelBG
-    lBtn.Text = code
-    lBtn.TextColor3 = Color3.new(1, 1, 1)
-    lBtn.Font = Enum.Font.GothamBold
-    lBtn.TextSize = 10
-    Instance.new("UICorner", lBtn).CornerRadius = UDim.new(0, 5)
-    lBtn.MouseButton1Click:Connect(function()
-        ApplyLanguageToUI(code)
-    end)
-    table.insert(LangButtons, {Code = code, Button = lBtn})
-end
-
-local function CreateSectionTab(langKey)
-    local tabBtn = Instance.new("TextButton", Sidebar)
-    tabBtn.Size = UDim2.new(0.92, 0, 0, 36)
-    tabBtn.BackgroundColor3 = BFC_Config.Theme.PanelBG
-    tabBtn.Text = L(langKey)
-    tabBtn.TextColor3 = BFC_Config.Theme.TextMuted
-    tabBtn.Font = Enum.Font.GothamBold
-    tabBtn.TextSize = 12
-    Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 8)
-
-    local pageFrame = Instance.new("ScrollingFrame", PagesHolder)
-    pageFrame.Size = UDim2.new(1, -10, 1, -10)
-    pageFrame.Position = UDim2.new(0, 5, 0, 5)
-    pageFrame.BackgroundColor3 = BFC_Config.Theme.MainBG
-    pageFrame.BackgroundTransparency = 0
-    pageFrame.BorderSizePixel = 0
-    pageFrame.ScrollBarThickness = 4
-    pageFrame.ScrollBarImageColor3 = BFC_Config.Theme.AccentRed
-    pageFrame.AutomaticCanvasSize = Enum.AutomaticSize.None
-    pageFrame.CanvasSize = UDim2.new(0, 0, 0, 650)
-    pageFrame.ClipsDescendants = true
-    pageFrame.Visible = false
-
-    local pageLayout = Instance.new("UIListLayout", pageFrame)
-    pageLayout.Padding = UDim.new(0, 8)
-    pageLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    local pagePad = Instance.new("UIPadding", pageFrame)
-    pagePad.PaddingTop = UDim.new(0, 6)
-    pagePad.PaddingBottom = UDim.new(0, 16)
-
-    pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        pageFrame.CanvasSize = UDim2.new(0, 0, 0, pageLayout.AbsoluteContentSize.Y + 28)
-    end)
-
-    tabBtn.MouseButton1Click:Connect(function()
-        for _, p in ipairs(AllPages) do p.Visible = false end
-        for _, b in ipairs(AllTabButtons) do
-            b.Button.BackgroundColor3 = BFC_Config.Theme.PanelBG
-            b.Button.TextColor3 = BFC_Config.Theme.TextMuted
-        end
-        pageFrame.Visible = true
-        tabBtn.BackgroundColor3 = BFC_Config.Theme.AccentRed
-        tabBtn.TextColor3 = Color3.new(1, 1, 1)
-    end)
-
-    RegisterRefresh(function()
-        tabBtn.Text = L(langKey)
-    end)
-
-    table.insert(AllPages, pageFrame)
-    table.insert(AllTabButtons, {Button = tabBtn, Key = langKey})
-    return pageFrame, tabBtn
-end
-
-local function AddCategoryHeader(parent, langKey)
-    local lbl = Instance.new("TextLabel", parent)
-    lbl.Size = UDim2.new(0.96, 0, 0, 26)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = "[ " .. L(langKey) .. " ]"
-    lbl.TextColor3 = BFC_Config.Theme.AccentRed
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 13
-    RegisterRefresh(function()
-        lbl.Text = "[ " .. L(langKey) .. " ]"
-    end)
-end
-
-local function AddSwitch(parent, langKey, initialValue, onToggle)
-    local row = Instance.new("Frame", parent)
-    row.Size = UDim2.new(0.96, 0, 0, 40)
-    row.BackgroundColor3 = BFC_Config.Theme.PanelBG
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
-
-    local lbl = Instance.new("TextLabel", row)
-    lbl.Size = UDim2.new(0.72, 0, 1, 0)
-    lbl.Position = UDim2.new(0.25, 0, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = L(langKey)
-    lbl.TextColor3 = BFC_Config.Theme.TextPrimary
-    lbl.Font = Enum.Font.GothamSemibold
-    lbl.TextSize = 13
-    lbl.TextXAlignment = Enum.TextXAlignment.Right
-
-    local btn = Instance.new("TextButton", row)
-    btn.Size = UDim2.new(0, 68, 0, 26)
-    btn.Position = UDim2.new(0, 10, 0.5, -13)
-    btn.BackgroundColor3 = initialValue and BFC_Config.Theme.AccentRed or BFC_Config.Theme.ToggleOff
-    btn.Text = initialValue and L("OnText") or L("OffText")
-    btn.TextColor3 = Color3.new(1, 1, 1)
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 12
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-
-    local current = initialValue
-    btn.MouseButton1Click:Connect(function()
-        current = not current
-        btn.BackgroundColor3 = current and BFC_Config.Theme.AccentRed or BFC_Config.Theme.ToggleOff
-        btn.Text = current and L("OnText") or L("OffText")
-        onToggle(current)
-    end)
-
-    RegisterRefresh(function()
-        lbl.Text = L(langKey)
-        btn.Text = current and L("OnText") or L("OffText")
-    end)
-end
-
-local function AddActionButton(parent, langKey, onClick)
-    local btn = Instance.new("TextButton", parent)
-    btn.Size = UDim2.new(0.96, 0, 0, 38)
-    btn.BackgroundColor3 = BFC_Config.Theme.PanelBG
-    btn.Text = L(langKey)
-    btn.TextColor3 = BFC_Config.Theme.TextPrimary
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 13
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-
-    local stroke = Instance.new("UIStroke", btn)
-    stroke.Color = BFC_Config.Theme.Border
-    stroke.Thickness = 1
-
-    btn.MouseButton1Click:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = BFC_Config.Theme.AccentRed}):Play()
-        task.wait(0.14)
-        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = BFC_Config.Theme.PanelBG}):Play()
-        onClick()
-    end)
-
-    RegisterRefresh(function()
-        btn.Text = L(langKey)
-    end)
-end
-
-local function AddCounterControl(parent, langKey, minVal, maxVal, defaultVal, stepVal, onChanged)
-    local box = Instance.new("Frame", parent)
-    box.Size = UDim2.new(0.96, 0, 0, 42)
-    box.BackgroundColor3 = BFC_Config.Theme.PanelBG
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
-
-    local val = defaultVal
-    local lbl = Instance.new("TextLabel", box)
-    lbl.Size = UDim2.new(0.58, 0, 1, 0)
-    lbl.Position = UDim2.new(0.39, 0, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = L(langKey) .. ": " .. tostring(val)
-    lbl.TextColor3 = BFC_Config.Theme.TextPrimary
-    lbl.Font = Enum.Font.GothamSemibold
-    lbl.TextSize = 13
-    lbl.TextXAlignment = Enum.TextXAlignment.Right
-
-    local subBtn = Instance.new("TextButton", box)
-    subBtn.Size = UDim2.new(0, 32, 0, 28)
-    subBtn.Position = UDim2.new(0, 10, 0.5, -14)
-    subBtn.BackgroundColor3 = BFC_Config.Theme.DarkRed
-    subBtn.Text = "-"
-    subBtn.TextColor3 = Color3.new(1, 1, 1)
-    subBtn.Font = Enum.Font.GothamBold
-    subBtn.TextSize = 16
-    Instance.new("UICorner", subBtn).CornerRadius = UDim.new(0, 6)
-
-    local addBtn = Instance.new("TextButton", box)
-    addBtn.Size = UDim2.new(0, 32, 0, 28)
-    addBtn.Position = UDim2.new(0, 48, 0.5, -14)
-    addBtn.BackgroundColor3 = BFC_Config.Theme.AccentRed
-    addBtn.Text = "+"
-    addBtn.TextColor3 = Color3.new(1, 1, 1)
-    addBtn.Font = Enum.Font.GothamBold
-    addBtn.TextSize = 16
-    Instance.new("UICorner", addBtn).CornerRadius = UDim.new(0, 6)
-
-    subBtn.MouseButton1Click:Connect(function()
-        val = math.max(minVal, val - stepVal)
-        lbl.Text = L(langKey) .. ": " .. tostring(val)
-        onChanged(val)
-    end)
-
-    addBtn.MouseButton1Click:Connect(function()
-        val = math.min(maxVal, val + stepVal)
-        lbl.Text = L(langKey) .. ": " .. tostring(val)
-        onChanged(val)
-    end)
-
-    RegisterRefresh(function()
-        lbl.Text = L(langKey) .. ": " .. tostring(val)
-    end)
-end
-
--- ============================================================================
--- 14. إنشاء التبويبات والأقسام الكاملة
--- ============================================================================
-local TabMain, FirstTabBtn = CreateSectionTab("TabMain")
-local TabProfile, _ = CreateSectionTab("TabProfile")
-local TabFarmBring, _ = CreateSectionTab("TabFarm")
-local TabCombatSafe, _ = CreateSectionTab("TabCombat")
-local TabArabicESP, _ = CreateSectionTab("TabESP")
-local TabMovement, _ = CreateSectionTab("TabMove")
-local TabTeleport, _ = CreateSectionTab("TabTP")
-local TabOptimizer, _ = CreateSectionTab("TabOpt")
-local TabContactDev, _ = CreateSectionTab("TabMsg")
-
-TabMain.Visible = true
-FirstTabBtn.BackgroundColor3 = BFC_Config.Theme.AccentRed
-FirstTabBtn.TextColor3 = Color3.new(1, 1, 1)
-
--- ----------------------------------------------------------------------------
--- تبويب 1: الرئيسية والديسكورد وتأثيرات الجو والنار والبركان
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabMain, "TabMain")
-
-local InfoPanel = Instance.new("TextLabel", TabMain)
-InfoPanel.Size = UDim2.new(0.96, 0, 0, 76)
-InfoPanel.BackgroundColor3 = BFC_Config.Theme.PanelBG
-InfoPanel.Text = "BFC HUB | 99 Nights in the Forest\nDeveloper Discord: adaadam0068\nServer: https://discord.gg/RZNaVqFPz"
-InfoPanel.TextColor3 = BFC_Config.Theme.TextPrimary
-InfoPanel.Font = Enum.Font.GothamSemibold
-InfoPanel.TextSize = 12
-InfoPanel.TextWrapped = true
-Instance.new("UICorner", InfoPanel).CornerRadius = UDim.new(0, 8)
-
-AddActionButton(TabMain, "CopyDiscord", function()
-    if setclipboard then
-        setclipboard(BFC_Config.DiscordServer)
-        ShowNotification("BFC HUB", BFC_Config.DiscordServer)
-    end
-end)
-
-AddActionButton(TabMain, "CopyDev", function()
-    if setclipboard then
-        setclipboard(BFC_Config.DeveloperUser)
-        ShowNotification("BFC HUB", BFC_Config.DeveloperUser)
-    end
-end)
-
-AddActionButton(TabMain, "ComboBtn", function()
-    RunExtremeFPSBoost()
-    RunNetworkPingOptimizer()
-    State.FullBright = true
-    State.ESP_Master = true
-    State.ESP_Monsters = true
-    State.ESP_MissingKids = true
-    State.ESP_Chests = true
-    ShowNotification("BFC HUB", "OK")
-end)
-
-AddCategoryHeader(TabMain, "EffectsSection")
-AddSwitch(TabMain, "EffectsSection", false, function(v)
-    ToggleFireVolcanoEffects(v)
-end)
-
--- ----------------------------------------------------------------------------
--- تبويب 2: ملف اللاعب المخصص (الاسم والصورة والآيدي) واللغات
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabProfile, "ProfileSection")
-
-local ProfilePreviewCard = Instance.new("Frame", TabProfile)
-ProfilePreviewCard.Size = UDim2.new(0.96, 0, 0, 68)
-ProfilePreviewCard.BackgroundColor3 = BFC_Config.Theme.PanelBG
-Instance.new("UICorner", ProfilePreviewCard).CornerRadius = UDim.new(0, 8)
-
-local AvatarPreview = Instance.new("ImageLabel", ProfilePreviewCard)
-AvatarPreview.Size = UDim2.new(0, 52, 0, 52)
-AvatarPreview.Position = UDim2.new(1, -60, 0.5, -26)
-AvatarPreview.BackgroundColor3 = BFC_Config.Theme.MainBG
-ApplyImageWithFallback(AvatarPreview, FormatAssetId(State.CustomPlayerId, true), FormatAssetId(State.CustomPlayerId, false))
-AvatarPreview.ScaleType = Enum.ScaleType.Crop
-AvatarPreview.ImageColor3 = Color3.new(1, 1, 1)
-AvatarPreview.ImageTransparency = 0
-Instance.new("UICorner", AvatarPreview).CornerRadius = UDim.new(0, 8)
-local AvStroke = Instance.new("UIStroke", AvatarPreview)
-AvStroke.Color = BFC_Config.Theme.AccentRed
-AvStroke.Thickness = 1.5
-
-local ProfileNameLbl = Instance.new("TextLabel", ProfilePreviewCard)
-ProfileNameLbl.Size = UDim2.new(0.72, 0, 0, 24)
-ProfileNameLbl.Position = UDim2.new(0, 12, 0, 10)
-ProfileNameLbl.BackgroundTransparency = 1
-ProfileNameLbl.Text = State.CustomPlayerName
-ProfileNameLbl.TextColor3 = BFC_Config.Theme.TextPrimary
-ProfileNameLbl.Font = Enum.Font.GothamBold
-ProfileNameLbl.TextSize = 14
-ProfileNameLbl.TextXAlignment = Enum.TextXAlignment.Right
-
-local ProfileIdLbl = Instance.new("TextLabel", ProfilePreviewCard)
-ProfileIdLbl.Size = UDim2.new(0.72, 0, 0, 20)
-ProfileIdLbl.Position = UDim2.new(0, 12, 0, 35)
-ProfileIdLbl.BackgroundTransparency = 1
-ProfileIdLbl.Text = "ID: " .. tostring(State.CustomPlayerId)
-ProfileIdLbl.TextColor3 = BFC_Config.Theme.AccentRed
-ProfileIdLbl.Font = Enum.Font.GothamSemibold
-ProfileIdLbl.TextSize = 12
-ProfileIdLbl.TextXAlignment = Enum.TextXAlignment.Right
-
-local NameInput = Instance.new("TextBox", TabProfile)
-NameInput.Size = UDim2.new(0.96, 0, 0, 38)
-NameInput.BackgroundColor3 = BFC_Config.Theme.InputBG
-NameInput.Text = State.CustomPlayerName
-NameInput.PlaceholderText = L("CustomNameLabel")
-NameInput.PlaceholderColor3 = Color3.fromRGB(115, 115, 130)
-NameInput.TextColor3 = BFC_Config.Theme.TextPrimary
-NameInput.Font = Enum.Font.GothamSemibold
-NameInput.TextSize = 13
-NameInput.ClearTextOnFocus = false
-NameInput.TextXAlignment = Enum.TextXAlignment.Right
-Instance.new("UICorner", NameInput).CornerRadius = UDim.new(0, 8)
-
-local IdInput = Instance.new("TextBox", TabProfile)
-IdInput.Size = UDim2.new(0.96, 0, 0, 38)
-IdInput.BackgroundColor3 = BFC_Config.Theme.InputBG
-IdInput.Text = State.CustomPlayerId
-IdInput.PlaceholderText = L("CustomIdLabel")
-IdInput.PlaceholderColor3 = Color3.fromRGB(115, 115, 130)
-IdInput.TextColor3 = BFC_Config.Theme.TextPrimary
-IdInput.Font = Enum.Font.GothamSemibold
-IdInput.TextSize = 13
-IdInput.ClearTextOnFocus = false
-IdInput.TextXAlignment = Enum.TextXAlignment.Right
-Instance.new("UICorner", IdInput).CornerRadius = UDim.new(0, 8)
-
-AddActionButton(TabProfile, "ApplyProfileBtn", function()
-    local chosenName = string.gsub(NameInput.Text or "", "^%s*(.-)%s*$", "%1")
-    local chosenId = string.gsub(IdInput.Text or "", "%s+", "")
-    if chosenName ~= "" then
-        State.CustomPlayerName = chosenName
-    end
-    if chosenId ~= "" then
-        State.CustomPlayerId = chosenId
-    end
-    local formattedLogo = FormatAssetId(State.CustomPlayerId, false)
-    local formattedAvatar = FormatAssetId(State.CustomPlayerId, true)
-    ApplyImageWithFallback(FloatingButton, formattedLogo, BFC_Config.FallbackLogoID)
-    ApplyImageWithFallback(TopLogo, formattedLogo, BFC_Config.FallbackLogoID)
-    ApplyImageWithFallback(AvatarPreview, formattedAvatar, formattedLogo)
-    ProfileNameLbl.Text = State.CustomPlayerName
-    ProfileIdLbl.Text = "ID: " .. tostring(State.CustomPlayerId)
-    ShowNotification("BFC HUB", State.CustomPlayerName .. " | " .. tostring(State.CustomPlayerId))
-end)
-
-AddActionButton(TabProfile, "CustomNameLabel", function()
-    local ownThumb = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=150&h=150"
-    State.CustomPlayerName = LocalPlayer.DisplayName .. " (" .. LocalPlayer.Name .. ")"
-    NameInput.Text = State.CustomPlayerName
-    ProfileNameLbl.Text = State.CustomPlayerName
-    ApplyImageWithFallback(AvatarPreview, ownThumb, FormatAssetId(State.CustomPlayerId, false))
-    ShowNotification("BFC HUB", State.CustomPlayerName)
-end)
-
-AddCategoryHeader(TabProfile, "LangSection")
-local LangGrid = Instance.new("Frame", TabProfile)
-LangGrid.Size = UDim2.new(0.96, 0, 0, 42)
-LangGrid.BackgroundTransparency = 1
-local LangGridLayout = Instance.new("UIListLayout", LangGrid)
-LangGridLayout.FillDirection = Enum.FillDirection.Horizontal
-LangGridLayout.Padding = UDim.new(0, 6)
-LangGridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-
-local LangNames = {
-    {Code = "AR", Label = "العربية"},
-    {Code = "EN", Label = "English"}
-}
-for _, item in ipairs(LangNames) do
-    local b = Instance.new("TextButton", LangGrid)
-    b.Size = UDim2.new(0.47, 0, 1, 0)
-    b.BackgroundColor3 = BFC_Config.Theme.PanelBG
-    b.Text = item.Label
-    b.TextColor3 = BFC_Config.Theme.TextPrimary
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 12
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-    b.MouseButton1Click:Connect(function()
-        ApplyLanguageToUI(item.Code)
-    end)
-end
-
--- ----------------------------------------------------------------------------
--- تبويب 3: التجميع وجلب الموارد ونار المخيم
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabFarmBring, "TabFarm")
-AddActionButton(TabFarmBring, "BringWood", function()
-    local n = BringItemsByKeywords({"wood", "log", "coal", "fuel"})
-    ShowNotification("Bring Wood", tostring(n))
-end)
-AddActionButton(TabFarmBring, "BringScrap", function()
-    local n = BringItemsByKeywords({"scrap", "metal", "gear", "bolt"})
-    ShowNotification("Bring Scrap", tostring(n))
-end)
-AddActionButton(TabFarmBring, "BringFood", function()
-    local n = BringItemsByKeywords({"meat", "berry", "food", "apple", "carrot", "bandage", "med"})
-    ShowNotification("Bring Food", tostring(n))
-end)
-AddActionButton(TabFarmBring, "BringToFire", function()
-    local firePart = FindNearestObject({"campfire", "firepit", "bonfire"})
-    if firePart then
-        local n = BringItemsByKeywords({"wood", "log", "coal", "fuel"}, firePart.CFrame)
-        ShowNotification("Campfire", tostring(n))
-    end
-end)
-AddSwitch(TabFarmBring, "ChopAura", false, function(v) State.ChopAura = v end)
-AddCounterControl(TabFarmBring, "ChopRange", 15, 70, 35, 5, function(v) State.ChopAuraRange = v end)
-AddSwitch(TabFarmBring, "AutoWood", false, function(v) State.AutoCollectWood = v end)
-AddSwitch(TabFarmBring, "AutoScrap", false, function(v) State.AutoCollectScrap = v end)
-AddSwitch(TabFarmBring, "AutoFood", false, function(v) State.AutoCollectFood = v end)
-AddSwitch(TabFarmBring, "AutoChest", false, function(v) State.AutoCollectChests = v end)
-AddSwitch(TabFarmBring, "AutoFire", false, function(v) State.AutoFeedCampfire = v end)
-
--- ----------------------------------------------------------------------------
--- تبويب 4: القتال والمنطقة الآمنة
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabCombatSafe, "TabCombat")
-AddSwitch(TabCombatSafe, "KillAura", false, function(v) State.KillAura = v end)
-AddCounterControl(TabCombatSafe, "KillRange", 10, 65, 30, 5, function(v) State.KillAuraRange = v end)
-AddSwitch(TabCombatSafe, "AutoDodge", false, function(v) State.AutoDodgeDeer = v end)
-AddCounterControl(TabCombatSafe, "DodgeDist", 12, 50, 22, 2, function(v) State.DodgeDistance = v end)
-AddSwitch(TabCombatSafe, "SkySafe", false, function(v) ToggleSkySafeZone(v) end)
-
--- ----------------------------------------------------------------------------
--- تبويب 5: الكشف (ESP)
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabArabicESP, "TabESP")
-AddSwitch(TabArabicESP, "ESPMaster", false, function(v) State.ESP_Master = v end)
-AddSwitch(TabArabicESP, "ESPDist", true, function(v) State.ESP_Distance = v end)
-AddSwitch(TabArabicESP, "ESPHigh", true, function(v) State.ESP_Highlights = v end)
-AddSwitch(TabArabicESP, "ESPMon", false, function(v) State.ESP_Monsters = v end)
-AddSwitch(TabArabicESP, "ESPKids", false, function(v) State.ESP_MissingKids = v end)
-AddSwitch(TabArabicESP, "ESPChest", false, function(v) State.ESP_Chests = v end)
-AddSwitch(TabArabicESP, "ESPRes", false, function(v) State.ESP_Resources = v end)
-AddSwitch(TabArabicESP, "ESPFire", false, function(v) State.ESP_Campfire = v end)
-AddSwitch(TabArabicESP, "ESPPlr", false, function(v) State.ESP_Players = v end)
-
--- ----------------------------------------------------------------------------
--- تبويب 6: الحركة والطيران
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabMovement, "TabMove")
-AddSwitch(TabMovement, "SpeedToggle", false, function(v)
-    State.SpeedEnabled = v
-    if not v and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-        LocalPlayer.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = 16
-    end
-end)
-AddCounterControl(TabMovement, "SpeedVal", 16, 150, 34, 4, function(v) State.WalkSpeed = v end)
-AddSwitch(TabMovement, "JumpToggle", false, function(v)
-    State.JumpEnabled = v
-    if not v and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-        LocalPlayer.Character:FindFirstChildOfClass("Humanoid").JumpPower = 50
-    end
-end)
-AddCounterControl(TabMovement, "JumpVal", 50, 200, 80, 5, function(v) State.JumpPower = v end)
-AddSwitch(TabMovement, "InfJump", false, function(v) State.InfiniteJump = v end)
-AddSwitch(TabMovement, "NoclipToggle", false, function(v) State.Noclip = v end)
-AddSwitch(TabMovement, "FlyToggle", false, function(v) SetFlyState(v) end)
-AddCounterControl(TabMovement, "FlyVal", 20, 160, 55, 10, function(v) State.FlySpeed = v end)
-
--- ----------------------------------------------------------------------------
--- تبويب 7: الانتقال الفوري
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabTeleport, "TabTP")
-AddActionButton(TabTeleport, "TPFire", function()
-    local part = FindNearestObject({"campfire", "firepit", "bonfire", "spawn"})
-    if part then SafeTeleportTo(part.CFrame) end
-end)
-AddActionButton(TabTeleport, "TPKid", function()
-    local part = FindNearestObject({"kid", "child", "missing", "lost", "survivor"})
-    if part then SafeTeleportTo(part.CFrame) end
-end)
-AddActionButton(TabTeleport, "TPChest", function()
-    local part = FindNearestObject({"chest", "crate", "loot", "supply"})
-    if part then SafeTeleportTo(part.CFrame) end
-end)
-AddActionButton(TabTeleport, "TPRes", function()
-    local part = FindNearestObject({"wood", "log", "scrap", "metal", "meat", "berry", "fuel"})
-    if part then SafeTeleportTo(part.CFrame) end
-end)
-
--- ----------------------------------------------------------------------------
--- تبويب 8: تقليل اللاق والإنترنت
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabOptimizer, "TabOpt")
-AddActionButton(TabOptimizer, "FPSBoostBtn", function() RunExtremeFPSBoost() end)
-AddActionButton(TabOptimizer, "PingFixBtn", function() RunNetworkPingOptimizer() end)
-AddSwitch(TabOptimizer, "FullBrightToggle", false, function(v) State.FullBright = v end)
-AddCounterControl(TabOptimizer, "FOVVal", 70, 120, 70, 5, function(v) State.FieldOfView = v end)
-AddActionButton(TabOptimizer, "RejoinBtn", function()
-    TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
-end)
-
--- ----------------------------------------------------------------------------
--- تبويب 9: مراسلة المطور
--- ----------------------------------------------------------------------------
-AddCategoryHeader(TabContactDev, "TabMsg")
-
-local MsgBox = Instance.new("TextBox", TabContactDev)
-MsgBox.Size = UDim2.new(0.96, 0, 0, 92)
-MsgBox.BackgroundColor3 = BFC_Config.Theme.InputBG
-MsgBox.Text = ""
-MsgBox.PlaceholderText = L("MsgPlaceholder")
-MsgBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 130)
-MsgBox.TextColor3 = BFC_Config.Theme.TextPrimary
-MsgBox.Font = Enum.Font.Gotham
-MsgBox.TextSize = 13
-MsgBox.TextWrapped = true
-MsgBox.ClearTextOnFocus = false
-MsgBox.TextXAlignment = Enum.TextXAlignment.Right
-MsgBox.TextYAlignment = Enum.TextYAlignment.Top
-Instance.new("UICorner", MsgBox).CornerRadius = UDim.new(0, 8)
-local MsgStroke = Instance.new("UIStroke", MsgBox)
-MsgStroke.Color = BFC_Config.Theme.AccentRed
-MsgStroke.Thickness = 1.2
-
-AddActionButton(TabContactDev, "SendMsgBtn", function()
-    local ok, feedbackMsg = SendFeedbackToDiscord(MsgBox.Text)
-    ShowNotification("BFC HUB", feedbackMsg)
-    if ok then
-        MsgBox.Text = ""
-    end
-end)
-
-RegisterRefresh(function()
-    MsgBox.PlaceholderText = L("MsgPlaceholder")
-    NameInput.PlaceholderText = L("CustomNameLabel")
-    IdInput.PlaceholderText = L("CustomIdLabel")
-end)
-
-ShowNotification("BFC HUB", "Universal All Maps | adaadam0068")
+local mStroke = Instance.new("UIStr
