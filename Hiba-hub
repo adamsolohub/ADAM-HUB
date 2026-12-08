@@ -1,1 +1,1356 @@
+-- ============================================================================
+-- BFC HUB : BLOX FRUITS COMPLETE UN-OBFUSCATED SUITE (v6-v4 COMPLETE)
+-- Includes:
+--   * Full 12-Tab Redz-inspired Sidebar + Mobile Floating Toggle + Drag + Scale
+--   * Sea 1, Sea 2 & Sea 3 Island Teleports + Sea 1 & Sea 2 Level Quest Table
+--   * Auto Farm Level (with Quest & Level mob priority), Auto Farm Nearest,
+--     Auto Boss Farm, Auto Mastery Farm, Auto Elite Hunter, Factory/Pirate Raid,
+--     Ectoplasm, Auto Farm Chest (cached + bypass), Auto Collect/Store/Random Fruit
+--   * Tight Front-Stacking Enemy Bring/Merge Engine + Multi-layer Fast Attack
+--   * Auto Buso Haki, Auto Ken, Auto Stats, Auto Raid Chip/Awaken/Next Island,
+--     Auto Sea Events / Terror Shark / Sea Beast / Ship Raid, Mirage/V4/Volcano
+--     event loops, WaterWalk platform, Infinite Energy, NoClip, Speed/Jump, ESP
+--   * Safe Cleanup Guard (_G.BFC_HUB_LOADED / _G.BFC_HUB_CLEANUP)
+-- ============================================================================
 
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualUser = game:GetService("VirtualUser")
+local CoreGui = game:GetService("CoreGui")
+
+local VirtualInputManager = nil
+pcall(function()
+    VirtualInputManager = game:GetService("VirtualInputManager")
+end)
+
+if _G.BFC_HUB_LOADED then
+    pcall(function()
+        if _G.BFC_HUB_CLEANUP then
+            _G.BFC_HUB_CLEANUP()
+        end
+    end)
+end
+_G.BFC_HUB_LOADED = true
+
+local LocalPlayer = Players.LocalPlayer
+local Connections = {}
+local ActiveTween = nil
+local SavedWalkSpeed = nil
+local SavedJumpPower = nil
+local LastChestScan = 0
+local LastRemoteScan = 0
+local LastQuestCheck = 0
+local LastStatCheck = 0
+local LastHakiCheck = 0
+local LastFruitAction = 0
+local LastEventAction = 0
+local LastRaidAction = 0
+local CachedChests = {}
+local WaterPlatform = nil
+local ResolvedRemotes = {
+    CommF = nil,
+    CommE = nil,
+    HitRemotes = {},
+}
+
+-- ============================================================================
+-- 1. MASTER CONFIGURATION TABLE (ALL 12 TABS)
+-- ============================================================================
+local Settings = {
+    -- Global & Farming
+    SelectWeapon = "Melee", -- "Melee" | "Sword" | "Blox Fruit" | "Gun"
+    UIScale = "Normal",     -- "Small" | "Normal" | "Large"
+    AutoFarmLevel = false,
+    AutoFarmNearest = false,
+    AutoFactoryRaid = false,
+    AutoPirateRaid = false,
+    AutoFarmEctoplasm = false,
+
+    -- Chest
+    AutoFarmChest = false,
+    AutoChestBypass = false,
+    StopItems = true,
+
+    -- Settings Tab (Combat & Bring Engine)
+    BringMobs = true,
+    BringRadius = 18,
+    MaxBringDistance = 350,
+    FastAttack = true,
+    AttackDelay = 0.09,
+    AutoBusoHaki = true,
+    AutoKenHaki = false,
+    HoverHeight = 8,
+    FrontOffset = 6,
+    TweenSpeed = 280,
+    AntiAFK = true,
+
+    -- Fishing Tab
+    AutoFish = false,
+    AutoSellFish = false,
+
+    -- Quest & Item Tab
+    AutoQuest = true,
+    AutoBossFarm = false,
+    AutoMasteryFarm = false,
+    MasteryHealthThreshold = 25,
+    AutoEliteHunter = false,
+    AutoDoughKing = false,
+    AutoCakePrince = false,
+
+    -- Sea Event Tab
+    AutoSeaEvents = false,
+    AutoTerrorShark = false,
+    AutoSeaBeast = false,
+    AutoShipRaid = false,
+
+    -- Mirage & Race Tab
+    AutoMirageIsland = false,
+    AutoFindBlueGear = false,
+    AutoTrialV4 = false,
+    AutoRaceAwakening = false,
+
+    -- Volcano Event Tab
+    AutoVolcanoEvent = false,
+    AutoPrehistoricIsland = false,
+
+    -- Stats & ESP Tab
+    AutoStatsMelee = false,
+    AutoStatsDefense = false,
+    AutoStatsSword = false,
+    AutoStatsGun = false,
+    AutoStatsFruit = false,
+    AutoQuestLevel = true,
+    ESPPlayers = false,
+    ESPFruits = false,
+    ESPMonsters = false,
+    ESPChestsEnabled = false,
+
+    -- Fruit & Raid Tab
+    AutoRaid = false,
+    SelectedRaidChip = "Flame",
+    AutoBuyChip = false,
+    AutoNextIsland = true,
+    AutoAwaken = false,
+    AutoCollectFruits = false,
+    AutoStoreFruits = false,
+    AutoRandomFruit = false,
+
+    -- Local Player Tab
+    WalkSpeedEnabled = false,
+    WalkSpeedValue = 65,
+    JumpPowerEnabled = false,
+    JumpPowerValue = 100,
+    NoClip = false,
+    InfiniteEnergy = false,
+    WaterWalk = true,
+
+    -- Teleport Tab
+    SelectedSea = "Sea 1",
+    SelectedLocation = "Frozen Village",
+    TeleportNowTrigger = false,
+}
+
+local Runtime = {
+    Running = true,
+    StartTime = os.clock(),
+    StatusText = "Idle - Ready",
+    CurrentTargetName = "None",
+    EnemiesGrouped = 0,
+    AttacksExecuted = 0,
+    ChestsCollected = 0,
+    ActiveTab = "Tab Farming",
+    ESPFolder = nil,
+    LastTeleportLocation = nil,
+}
+
+-- ============================================================================
+-- 2. WORLD DATA: ISLANDS & LEVEL QUESTS (SEA 1 & SEA 2)
+-- ============================================================================
+local IslandCoords = {
+    ["Marine Starter"] = CFrame.new(-2600, 7, 2050),
+    ["Jungle"] = CFrame.new(-1250, 12, 350),
+    ["Pirate Village"] = CFrame.new(-1140, 5, 3850),
+    ["Desert"] = CFrame.new(945, 7, 4370),
+    ["Frozen Village"] = CFrame.new(1150, 28, -1200),
+    ["Marine Fortress"] = CFrame.new(-4850, 43, 4290),
+    ["Skylands"] = CFrame.new(-4895, 718, -2620),
+    ["Prison"] = CFrame.new(4850, 6, 735),
+    ["Colosseum"] = CFrame.new(-1425, 7, -3015),
+    ["Magma Village"] = CFrame.new(-5230, 9, 8500),
+    ["Underwater City"] = CFrame.new(61160, 19, 1565),
+    ["Fountain City"] = CFrame.new(5130, 4, 4030),
+    ["Kingdom of Rose"] = CFrame.new(-425, 73, 1835),
+    ["Green Zone"] = CFrame.new(-2448, 73, -3210),
+    ["Cursed Ship"] = CFrame.new(923, 125, 32853),
+    ["Forgotten Island"] = CFrame.new(-3050, 240, -10175),
+    ["Port Town"] = CFrame.new(-290, 44, 5580),
+    ["Hydra Island"] = CFrame.new(5228, 604, 345),
+    ["Floating Turtle"] = CFrame.new(-13274, 532, -7575),
+    ["Castle on the Sea"] = CFrame.new(-5085, 315, -3150),
+    ["Tiki Outpost"] = CFrame.new(-16220, 9, 439),
+}
+
+local LevelQuests = {
+    -- Sea 1
+    { MinLv = 1,    MaxLv = 9,    QuestName = "BanditQuest1",     Mob = "Bandit",               NpcPos = CFrame.new(1059, 17, 1544),    MobPos = CFrame.new(1145, 17, 1630) },
+    { MinLv = 10,   MaxLv = 14,   QuestName = "JungleQuest",      Mob = "Monkey",               NpcPos = CFrame.new(-1598, 37, 153),     MobPos = CFrame.new(-1490, 22, 120) },
+    { MinLv = 15,   MaxLv = 29,   QuestName = "BuggyQuest1",      Mob = "Pirate",               NpcPos = CFrame.new(-1141, 5, 3828),     MobPos = CFrame.new(-1220, 18, 3920) },
+    { MinLv = 30,   MaxLv = 39,   QuestName = "DesertQuest",      Mob = "Desert Bandit",        NpcPos = CFrame.new(894, 6, 4390),       MobPos = CFrame.new(950, 12, 4480) },
+    { MinLv = 40,   MaxLv = 59,   QuestName = "DesertQuest",      Mob = "Desert Officer",       NpcPos = CFrame.new(894, 6, 4390),       MobPos = CFrame.new(1360, 18, 4370) },
+    { MinLv = 60,   MaxLv = 74,   QuestName = "SnowQuest",        Mob = "Snow Bandit",          NpcPos = CFrame.new(1389, 87, -1298),    MobPos = CFrame.new(1350, 95, -1380) },
+    { MinLv = 75,   MaxLv = 89,   QuestName = "SnowQuest",        Mob = "Snowman",              NpcPos = CFrame.new(1389, 87, -1298),    MobPos = CFrame.new(1200, 105, -1450) },
+    { MinLv = 90,   MaxLv = 99,   QuestName = "MarineQuest2",     Mob = "Chief Petty Officer",  NpcPos = CFrame.new(-5039, 29, 4326),    MobPos = CFrame.new(-4880, 45, 4280) },
+    { MinLv = 100,  MaxLv = 119,  QuestName = "SkyQuest",         Mob = "Sky Bandit",           NpcPos = CFrame.new(-4841, 718, -2621),  MobPos = CFrame.new(-4970, 725, -2780) },
+    { MinLv = 120,  MaxLv = 149,  QuestName = "PrisonerQuest",    Mob = "Prisoner",             NpcPos = CFrame.new(5308, 2, 474),       MobPos = CFrame.new(5430, 10, 480) },
+    { MinLv = 150,  MaxLv = 174,  QuestName = "ColosseumQuest",   Mob = "Toga Warrior",         NpcPos = CFrame.new(-1580, 7, -2986),    MobPos = CFrame.new(-1820, 15, -2790) },
+    { MinLv = 175,  MaxLv = 189,  QuestName = "MagmaQuest",       Mob = "Military Soldier",     NpcPos = CFrame.new(-5313, 12, 8515),     MobPos = CFrame.new(-5415, 20, 8620) },
+    { MinLv = 190,  MaxLv = 209,  QuestName = "MagmaQuest",       Mob = "Military Spy",         NpcPos = CFrame.new(-5313, 12, 8515),     MobPos = CFrame.new(-5800, 85, 8820) },
+    { MinLv = 210,  MaxLv = 249,  QuestName = "FishmanQuest",     Mob = "Fishman Warrior",      NpcPos = CFrame.new(61122, 18, 1569),    MobPos = CFrame.new(60878, 20, 1543) },
+    { MinLv = 250,  MaxLv = 299,  QuestName = "SkyExp1Quest",     Mob = "God's Guard",          NpcPos = CFrame.new(-4721, 845, -1953),  MobPos = CFrame.new(-4720, 850, -1920) },
+    { MinLv = 300,  MaxLv = 324,  QuestName = "SkyExp2Quest",     Mob = "Shanda",               NpcPos = CFrame.new(-7859, 5545, -381),   MobPos = CFrame.new(-7678, 5566, -497) },
+    { MinLv = 325,  MaxLv = 374,  QuestName = "SkyExp2Quest",     Mob = "Royal Squad",          NpcPos = CFrame.new(-7859, 5545, -381),   MobPos = CFrame.new(-7620, 5600, -440) },
+    { MinLv = 375,  MaxLv = 399,  QuestName = "FountainQuest",    Mob = "Galley Pirate",        NpcPos = CFrame.new(5259, 39, 4050),      MobPos = CFrame.new(5550, 42, 4120) },
+    { MinLv = 400,  MaxLv = 449,  QuestName = "FountainQuest",    Mob = "Galley Captain",       NpcPos = CFrame.new(5259, 39, 4050),      MobPos = CFrame.new(5650, 42, 4900) },
+    -- Sea 2
+    { MinLv = 700,  MaxLv = 724,  QuestName = "Area1Quest",       Mob = "Raider",               NpcPos = CFrame.new(-427, 73, 1836),      MobPos = CFrame.new(-740, 40, 2380) },
+    { MinLv = 725,  MaxLv = 774,  QuestName = "Area1Quest",       Mob = "Mercenary",            NpcPos = CFrame.new(-427, 73, 1836),      MobPos = CFrame.new(-970, 75, 1260) },
+    { MinLv = 775,  MaxLv = 799,  QuestName = "Area2Quest",       Mob = "Swan Pirate",          NpcPos = CFrame.new(638, 73, 918),        MobPos = CFrame.new(980, 120, 1120) },
+    { MinLv = 800,  MaxLv = 874,  QuestName = "Area2Quest",       Mob = "Factory Staff",        NpcPos = CFrame.new(638, 73, 918),        MobPos = CFrame.new(1310, 200, 320) },
+    { MinLv = 875,  MaxLv = 949,  QuestName = "MarineQuest3",     Mob = "Marine Lieutenant",    NpcPos = CFrame.new(-2441, 73, -3217),   MobPos = CFrame.new(-2820, 75, -3050) },
+    { MinLv = 950,  MaxLv = 999,  QuestName = "MarineQuest3",     Mob = "Marine Captain",       NpcPos = CFrame.new(-2441, 73, -3217),   MobPos = CFrame.new(-1860, 75, -3340) },
+    { MinLv = 1000, MaxLv = 1099, QuestName = "ZombieQuest",      Mob = "Zombie",               NpcPos = CFrame.new(-5497, 48, -795),    MobPos = CFrame.new(-5650, 50, -780) },
+    { MinLv = 1100, MaxLv = 1199, QuestName = "SnowMountainQuest",Mob = "Snow Trooper",         NpcPos = CFrame.new(609, 401, -5372),    MobPos = CFrame.new(540, 405, -5350) },
+    { MinLv = 1200, MaxLv = 1249, QuestName = "SnowMountainQuest",Mob = "Winter Warrior",       NpcPos = CFrame.new(609, 401, -5372),    MobPos = CFrame.new(1150, 430, -5180) },
+    { MinLv = 1250, MaxLv = 1349, QuestName = "IceSideQuest",     Mob = "Lab Subordinate",      NpcPos = CFrame.new(-6061, 16, -4902),   MobPos = CFrame.new(-5750, 20, -4450) },
+    { MinLv = 1350, MaxLv = 1424, QuestName = "IceSideQuest",     Mob = "Horned Warrior",       NpcPos = CFrame.new(-6061, 16, -4902),   MobPos = CFrame.new(-6340, 20, -5750) },
+    { MinLv = 1425, MaxLv = 1499, QuestName = "FireSideQuest",    Mob = "Magma Ninja",          NpcPos = CFrame.new(-5428, 16, -5297),   MobPos = CFrame.new(-5440, 80, -5950) },
+}
+
+-- ============================================================================
+-- 3. SAFE REMOTE & ENTITY HELPERS
+-- ============================================================================
+local Engine = {}
+
+function Engine.ScanRemotes()
+    local now = os.clock()
+    if now - LastRemoteScan < 5 and ResolvedRemotes.CommF then
+        return
+    end
+    LastRemoteScan = now
+
+    local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+    if remotesFolder then
+        ResolvedRemotes.CommF = remotesFolder:FindFirstChild("CommF_") or remotesFolder:FindFirstChild("CommF") or ResolvedRemotes.CommF
+        ResolvedRemotes.CommE = remotesFolder:FindFirstChild("CommE_") or remotesFolder:FindFirstChild("CommE") or ResolvedRemotes.CommE
+    end
+
+    if not ResolvedRemotes.CommF then
+        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+            if obj.Name == "CommF_" or obj.Name == "CommF" then
+                ResolvedRemotes.CommF = obj
+            elseif obj.Name == "CommE_" or obj.Name == "CommE" then
+                ResolvedRemotes.CommE = obj
+            elseif obj:IsA("RemoteEvent") then
+                local n = obj.Name:lower()
+                if n:find("hit", 1, true) or n:find("combat", 1, true) or n:find("attack", 1, true) then
+                    table.insert(ResolvedRemotes.HitRemotes, obj)
+                end
+            end
+        end
+    end
+end
+
+function Engine.InvokeCommF(...)
+    Engine.ScanRemotes()
+    local rf = ResolvedRemotes.CommF
+    if not rf then return nil end
+    local args = { ... }
+    local ok, res = pcall(function()
+        if rf:IsA("RemoteFunction") then
+            return rf:InvokeServer(table.unpack(args))
+        elseif rf:IsA("RemoteEvent") then
+            rf:FireServer(table.unpack(args))
+        end
+    end)
+    if ok then return res end
+    return nil
+end
+
+function Engine.GetCharParts(model)
+    if not model or not model.Parent then return nil, nil, nil end
+    local hrp = model:FindFirstChild("HumanoidRootPart")
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum or hum.Health <= 0 then
+        return nil, nil, nil
+    end
+    return model, hrp, hum
+end
+
+function Engine.GetLocalParts()
+    return Engine.GetCharParts(LocalPlayer.Character)
+end
+
+function Engine.GetPlayerLevel()
+    local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
+    local levelObj = leaderstats and leaderstats:FindFirstChild("Level")
+    if levelObj and tonumber(levelObj.Value) then
+        return tonumber(levelObj.Value)
+    end
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    local dataLevel = dataFolder and dataFolder:FindFirstChild("Level")
+    if dataLevel and tonumber(dataLevel.Value) then
+        return tonumber(dataLevel.Value)
+    end
+    return 1
+end
+
+function Engine.GetMobLevel(model)
+    local attrLv = model:GetAttribute("Level") or model:GetAttribute("Lvl")
+    if tonumber(attrLv) then
+        return tonumber(attrLv)
+    end
+    local lvObj = model:FindFirstChild("Level") or model:FindFirstChild("Lvl")
+    if lvObj and lvObj:IsA("ValueBase") and tonumber(lvObj.Value) then
+        return tonumber(lvObj.Value)
+    end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if hum and hum.DisplayName then
+        local num = hum.DisplayName:match("%[(%d+)%]") or hum.DisplayName:match("Lv%.%s*(%d+)")
+        if num then
+            return tonumber(num)
+        end
+    end
+    return nil
+end
+
+function Engine.SelectLevelAppropriateMob(enemyList, playerLevel, preferredMobName)
+    if #enemyList == 0 then return nil end
+    local bestMob = nil
+    local bestScore = math.huge
+
+    for _, entry in ipairs(enemyList) do
+        local nameLower = entry.Model.Name:lower()
+        local mobLv = Engine.GetMobLevel(entry.Model)
+        local score = entry.Distance
+
+        if preferredMobName and nameLower:find(preferredMobName:lower(), 1, true) then
+            score = entry.Distance * 0.2
+        elseif mobLv then
+            local diff = math.abs(playerLevel - mobLv)
+            if mobLv <= playerLevel + 25 then
+                score = diff * 12 + entry.Distance * 0.25
+            else
+                score = 10000 + diff * 25 + entry.Distance
+            end
+        end
+
+        if score < bestScore then
+            bestScore = score
+            bestMob = entry
+        end
+    end
+
+    return bestMob or enemyList[1]
+end
+
+function Engine.GetQuestForLevel(level)
+    for _, q in ipairs(LevelQuests) do
+        if level >= q.MinLv and level <= q.MaxLv then
+            return q
+        end
+    end
+    return nil
+end
+
+function Engine.TryAutoQuest(playerHRP)
+    if not Settings.AutoQuest then return nil end
+    local now = os.clock()
+    if now - LastQuestCheck < 2.5 then
+        return Engine.GetQuestForLevel(Engine.GetPlayerLevel())
+    end
+    LastQuestCheck = now
+
+    local lvl = Engine.GetPlayerLevel()
+    local q = Engine.GetQuestForLevel(lvl)
+    if not q then return nil end
+
+    local gui = LocalPlayer:FindFirstChild("PlayerGui")
+    local mainGui = gui and gui:FindFirstChild("Main")
+    local questFrame = mainGui and mainGui:FindFirstChild("Quest")
+    local isQuestVisible = questFrame and questFrame.Visible
+
+    if not isQuestVisible then
+        local distNpc = (playerHRP.Position - q.NpcPos.Position).Magnitude
+        if distNpc > 12 then
+            Engine.TweenTo(playerHRP, q.NpcPos + Vector3.new(0, 4, 0))
+            Runtime.StatusText = "Moving to Quest (" .. q.Mob .. ")"
+            return q
+        else
+            Engine.InvokeCommF("StartQuest", q.QuestName, 1)
+        end
+    end
+    return q
+end
+
+-- ============================================================================
+-- 4. FRUIT DETECTION, NAMING, STORAGE & RANDOM FRUIT
+-- ============================================================================
+function Engine.GetFruitDisplayName(obj)
+    if not obj then return "Fruit" end
+    local attr = obj:GetAttribute("FruitName") or obj:GetAttribute("ItemName")
+    if type(attr) == "string" and #attr > 0 then
+        return attr
+    end
+    local valObj = obj:FindFirstChild("FruitName") or obj:FindFirstChild("ItemName")
+    if valObj and valObj:IsA("ValueBase") and tostring(valObj.Value) ~= "" then
+        return tostring(valObj.Value)
+    end
+    local n = tostring(obj.Name)
+    if n:lower() == "fruit" or n:lower() == "blox fruit" then
+        for _, d in ipairs(obj:GetDescendants()) do
+            if d:IsA("BillboardGui") or d:IsA("SurfaceGui") then
+                for _, lbl in ipairs(d:GetDescendants()) do
+                    if lbl:IsA("TextLabel") and #lbl.Text > 0 and not lbl.Text:lower():find("fruit", 1, true) then
+                        return lbl.Text .. " Fruit"
+                    end
+                end
+            end
+        end
+    end
+    return n
+end
+
+function Engine.FindDroppedFruits()
+    local found = {}
+    for _, obj in ipairs(workspace:GetChildren()) do
+        local n = obj.Name:lower()
+        local isFruit = n:find("fruit", 1, true) ~= nil or obj:GetAttribute("IsFruit") == true
+        if isFruit then
+            local part = nil
+            if obj:IsA("BasePart") then
+                part = obj
+            elseif obj:IsA("Model") or obj:IsA("Tool") then
+                part = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+            end
+            if part then
+                table.insert(found, {
+                    Object = obj,
+                    Part = part,
+                    Name = Engine.GetFruitDisplayName(obj),
+                })
+            end
+        end
+    end
+    return found
+end
+
+function Engine.StepFruitCollect(playerHRP)
+    local fruits = Engine.FindDroppedFruits()
+    if #fruits == 0 then
+        Runtime.StatusText = "Auto Collect Fruits (None on Map)"
+        return false
+    end
+
+    table.sort(fruits, function(a, b)
+        return (a.Part.Position - playerHRP.Position).Magnitude < (b.Part.Position - playerHRP.Position).Magnitude
+    end)
+
+    local target = fruits[1]
+    local dist = (target.Part.Position - playerHRP.Position).Magnitude
+    Runtime.CurrentTargetName = target.Name
+    Runtime.StatusText = "Collecting: " .. target.Name .. " (" .. math.floor(dist) .. "m)"
+
+    if dist <= 6 then
+        playerHRP.CFrame = target.Part.CFrame + Vector3.new(0, 1.5, 0)
+    else
+        Engine.TweenTo(playerHRP, target.Part.CFrame + Vector3.new(0, 2, 0))
+    end
+    return true
+end
+
+function Engine.StepFruitActions()
+    local now = os.clock()
+    if now - LastFruitAction < 3.0 then return end
+    LastFruitAction = now
+
+    if Settings.AutoStoreFruits then
+        local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
+        for _, container in ipairs(containers) do
+            if container then
+                for _, tool in ipairs(container:GetChildren()) do
+                    if tool:IsA("Tool") and tool.Name:lower():find("fruit", 1, true) then
+                        local fruitKey = tool:GetAttribute("OriginalName") or tool.Name:gsub("%s*Fruit$", "")
+                        pcall(function()
+                            Engine.InvokeCommF("StoreFruit", fruitKey, tool)
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    if Settings.AutoRandomFruit then
+        pcall(function()
+            Engine.InvokeCommF("Cousin", "Buy")
+        end)
+    end
+end
+
+-- ============================================================================
+-- 5. WATER WALK, MOVEMENT, TWEENING & BRING / MERGE ENGINE
+-- ============================================================================
+function Engine.EnsureWaterPlatform(hrp)
+    if not WaterPlatform or not WaterPlatform.Parent then
+        local part = Instance.new("Part")
+        part.Name = "BFC_WaterWalkPart"
+        part.Size = Vector3.new(20, 1, 20)
+        part.Anchored = true
+        part.CanCollide = true
+        part.Transparency = 1
+        part.Parent = workspace
+        WaterPlatform = part
+    end
+
+    if hrp then
+        local surfaceY = -1.6
+        if hrp.Position.Y <= 12 and hrp.Position.Y >= -30 then
+            WaterPlatform.CFrame = CFrame.new(hrp.Position.X, surfaceY, hrp.Position.Z)
+        else
+            WaterPlatform.CFrame = CFrame.new(0, -500, 0)
+        end
+    end
+end
+
+function Engine.TweenTo(hrp, targetCFrame)
+    if not hrp or not hrp.Parent then return end
+
+    local pos = targetCFrame.Position
+    if pos.Y < 4 and math.abs(pos.X) < 70000 and math.abs(pos.Z) < 70000 then
+        pos = Vector3.new(pos.X, math.max(pos.Y, 4), pos.Z)
+    end
+
+    local dist = (hrp.Position - pos).Magnitude
+    if dist <= 5 then
+        if ActiveTween then
+            pcall(function() ActiveTween:Cancel() end)
+            ActiveTween = nil
+        end
+        hrp.CFrame = CFrame.new(pos)
+        return
+    end
+
+    if ActiveTween then
+        pcall(function() ActiveTween:Cancel() end)
+        ActiveTween = nil
+    end
+
+    local speed = math.max(Settings.TweenSpeed, 60)
+    local timeNeeded = math.clamp(dist / speed, 0.04, 10.0)
+    local tw = TweenService:Create(
+        hrp,
+        TweenInfo.new(timeNeeded, Enum.EasingStyle.Linear),
+        { CFrame = CFrame.new(pos) }
+    )
+    ActiveTween = tw
+    tw:Play()
+end
+
+function Engine.EquipWeaponByCategory(category)
+    local char = LocalPlayer.Character
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    if not char or not backpack then return nil end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local catLower = tostring(category or ""):lower()
+
+    for _, tool in ipairs(char:GetChildren()) do
+        if tool:IsA("Tool") then
+            local tip = tostring(tool.ToolTip or ""):lower()
+            if tip:find(catLower, 1, true) then
+                return tool
+            end
+        end
+    end
+
+    for _, tool in ipairs(backpack:GetChildren()) do
+        if tool:IsA("Tool") then
+            local tip = tostring(tool.ToolTip or ""):lower()
+            if tip:find(catLower, 1, true) then
+                if hum then
+                    pcall(function() hum:EquipTool(tool) end)
+                end
+                return tool
+            end
+        end
+    end
+
+    local equipped = char:FindFirstChildOfClass("Tool")
+    if equipped then return equipped end
+
+    local firstTool = backpack:FindFirstChildOfClass("Tool")
+    if firstTool and hum then
+        pcall(function() hum:EquipTool(firstTool) end)
+        return firstTool
+    end
+
+    return nil
+end
+
+function Engine.CollectEnemies(originPos, maxDist, filterFn)
+    local enemiesFolder = workspace:FindFirstChild("Enemies")
+    local results = {}
+    if not enemiesFolder then return results end
+
+    for _, mob in ipairs(enemiesFolder:GetChildren()) do
+        local m, hrp, hum = Engine.GetCharParts(mob)
+        if m and hrp and hum then
+            if not filterFn or filterFn(m) then
+                local d = (hrp.Position - originPos).Magnitude
+                if d <= maxDist then
+                    table.insert(results, {
+                        Model = m,
+                        HRP = hrp,
+                        Humanoid = hum,
+                        Distance = d,
+                    })
+                end
+            end
+        end
+    end
+
+    table.sort(results, function(a, b)
+        return a.Distance < b.Distance
+    end)
+
+    return results
+end
+
+function Engine.BringEnemies(enemyList, playerHRP, primaryModel)
+    if not Settings.BringMobs or not playerHRP or not playerHRP.Parent then
+        Runtime.EnemiesGrouped = 0
+        return
+    end
+
+    local count = #enemyList
+    if count <= 1 then
+        Runtime.EnemiesGrouped = 0
+        return
+    end
+
+    local clusterCenter = playerHRP.Position + (playerHRP.CFrame.LookVector * math.clamp(Settings.FrontOffset, 4, 10))
+    local ringRadius = math.clamp(Settings.BringRadius * 0.22, 1.5, 5.5)
+    local groupedCount = 0
+
+    for index, data in ipairs(enemyList) do
+        local mob = data.Model
+        local hrp = data.HRP
+        local hum = data.Humanoid
+        if mob and mob.Parent and hrp and hrp.Parent and hum and hum.Health > 0 then
+            for _, part in ipairs(mob:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                    part.AssemblyLinearVelocity = Vector3.zero
+                    part.AssemblyAngularVelocity = Vector3.zero
+                end
+            end
+
+            local angle = (index / count) * math.pi * 2
+            local targetPos = Vector3.new(
+                clusterCenter.X + math.cos(angle) * ringRadius,
+                clusterCenter.Y,
+                clusterCenter.Z + math.sin(angle) * ringRadius
+            )
+
+            if mob == primaryModel then
+                hrp.CFrame = CFrame.lookAt(clusterCenter, Vector3.new(playerHRP.Position.X, clusterCenter.Y, playerHRP.Position.Z))
+            else
+                hrp.CFrame = CFrame.lookAt(targetPos, Vector3.new(playerHRP.Position.X, targetPos.Y, playerHRP.Position.Z))
+                groupedCount += 1
+            end
+        end
+    end
+
+    Runtime.EnemiesGrouped = groupedCount
+end
+
+function Engine.TriggerFastAttack(targetHRP)
+    if not Settings.FastAttack then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    local tool = Engine.EquipWeaponByCategory(Settings.SelectWeapon)
+    if tool then
+        pcall(function()
+            tool:Activate()
+        end)
+    end
+
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(400, 300, 0, true, game, 1)
+            task.defer(function()
+                pcall(function()
+                    VirtualInputManager:SendMouseButtonEvent(400, 300, 0, false, game, 1)
+                end)
+            end)
+        end)
+    end
+
+    if targetHRP and #ResolvedRemotes.HitRemotes > 0 then
+        for _, re in ipairs(ResolvedRemotes.HitRemotes) do
+            pcall(function()
+                re:FireServer(targetHRP)
+            end)
+        end
+    end
+
+    Runtime.AttacksExecuted += 1
+end
+
+function Engine.StepHakiAndStats()
+    local now = os.clock()
+    if now - LastHakiCheck >= 4.0 then
+        LastHakiCheck = now
+        if Settings.AutoBusoHaki then
+            local char = LocalPlayer.Character
+            if char and not char:FindFirstChild("HasBuso") then
+                Engine.InvokeCommF("Buso")
+            end
+        end
+        if Settings.AutoKenHaki then
+            pcall(function()
+                Engine.InvokeCommF("Ken", true)
+            end)
+        end
+    end
+
+    if now - LastStatCheck >= 1.5 then
+        LastStatCheck = now
+        local statMap = {
+            { flag = Settings.AutoStatsMelee,   stat = "Melee" },
+            { flag = Settings.AutoStatsDefense, stat = "Defense" },
+            { flag = Settings.AutoStatsSword,   stat = "Sword" },
+            { flag = Settings.AutoStatsGun,     stat = "Gun" },
+            { flag = Settings.AutoStatsFruit,   stat = "Demon Fruit" },
+        }
+        for _, item in ipairs(statMap) do
+            if item.flag then
+                Engine.InvokeCommF("AddPoint", item.stat, 1)
+            end
+        end
+    end
+end
+
+function Engine.StepRaidHelpers()
+    local now = os.clock()
+    if now - LastRaidAction < 4.0 then return end
+    LastRaidAction = now
+
+    if Settings.AutoBuyChip then
+        pcall(function()
+            Engine.InvokeCommF("RaidsNpc", "Select", Settings.SelectedRaidChip)
+            Engine.InvokeCommF("RaidsNpc", "Purchase")
+        end)
+    end
+
+    if Settings.AutoAwaken then
+        pcall(function()
+            Engine.InvokeCommF("Awakener", "Check")
+            Engine.InvokeCommF("Awakener", "Awaken")
+        end)
+    end
+end
+
+function Engine.StepEventHelpers(playerHRP)
+    local now = os.clock()
+    if now - LastEventAction < 2.0 then return end
+    LastEventAction = now
+
+    if Settings.AutoEliteHunter then
+        pcall(function()
+            Engine.InvokeCommF("EliteHunter")
+        end)
+    end
+end
+
+function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
+    local preferredMob = nil
+    if modeKind == "AutoLevel" then
+        local q = Engine.TryAutoQuest(playerHRP)
+        if q then
+            preferredMob = q.Mob
+        end
+    end
+
+    local searchRadius = Settings.MaxBringDistance
+    if modeKind == "AutoRaid" or modeKind == "PirateRaid" or modeKind == "SeaEvent" then
+        searchRadius = math.max(Settings.MaxBringDistance, 550)
+    end
+
+    local enemies = Engine.CollectEnemies(playerHRP.Position, searchRadius, filterFn)
+    local primary = enemies[1]
+
+    if modeKind == "AutoLevel" and #enemies > 0 then
+        local lvl = Engine.GetPlayerLevel()
+        primary = Engine.SelectLevelAppropriateMob(enemies, lvl, preferredMob)
+        statusLabel = statusLabel .. " [Lv." .. tostring(lvl) .. "]"
+    end
+
+    if not primary then
+        Runtime.EnemiesGrouped = 0
+        Runtime.CurrentTargetName = "Searching..."
+        Runtime.StatusText = statusLabel .. " (No Target Nearby)"
+        return false
+    end
+
+    Runtime.CurrentTargetName = primary.Model.Name
+    Runtime.StatusText = statusLabel .. " -> " .. primary.Model.Name
+
+    local targetPos = primary.HRP.Position
+    local distToMob = (playerHRP.Position - targetPos).Magnitude
+
+    if distToMob > 14 then
+        local approachCF = CFrame.lookAt(
+            targetPos + Vector3.new(0, math.max(Settings.HoverHeight, 4), Settings.FrontOffset),
+            targetPos
+        )
+        Engine.TweenTo(playerHRP, approachCF)
+    else
+        if distToMob > 9 then
+            playerHRP.CFrame = CFrame.lookAt(
+                targetPos + Vector3.new(0, 1.5, Settings.FrontOffset),
+                Vector3.new(targetPos.X, targetPos.Y + 1.5, targetPos.Z)
+            )
+        end
+        if Settings.BringMobs and #enemies > 1 then
+            Engine.BringEnemies(enemies, playerHRP, primary.Model)
+        else
+            Runtime.EnemiesGrouped = 0
+        end
+        Engine.TriggerFastAttack(primary.HRP)
+    end
+
+    return true
+end
+
+function Engine.RefreshChestCache()
+    local found = {}
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and obj.Name:lower():find("chest", 1, true) and obj.Transparency < 1 then
+            table.insert(found, obj)
+        end
+    end
+    CachedChests = found
+end
+
+function Engine.StepChestFarm(playerHRP)
+    local now = os.clock()
+    if now - LastChestScan >= 2.5 or #CachedChests == 0 then
+        LastChestScan = now
+        Engine.RefreshChestCache()
+    end
+
+    local chestObj = nil
+    local shortest = math.huge
+
+    for i = #CachedChests, 1, -1 do
+        local c = CachedChests[i]
+        if not c or not c.Parent or c.Transparency >= 1 then
+            table.remove(CachedChests, i)
+        else
+            local d = (c.Position - playerHRP.Position).Magnitude
+            if d < shortest then
+                shortest = d
+                chestObj = c
+            end
+        end
+    end
+
+    if chestObj then
+        Runtime.CurrentTargetName = chestObj.Name
+        Runtime.StatusText = "Auto Farm Chest (" .. math.floor(shortest) .. "m)"
+        local dest = chestObj.CFrame + Vector3.new(0, 2, 0)
+        if Settings.AutoChestBypass then
+            playerHRP.CFrame = dest
+        else
+            Engine.TweenTo(playerHRP, dest)
+        end
+        if shortest <= 6 then
+            Runtime.ChestsCollected += 1
+            table.remove(CachedChests, table.find(CachedChests, chestObj) or 0)
+        end
+    else
+        Runtime.StatusText = "Auto Farm Chest (Scanning...)"
+    end
+end
+
+function Engine.StepTeleport(playerHRP)
+    local locName = Settings.SelectedLocation
+    local targetCF = IslandCoords[locName]
+    if not targetCF then return end
+
+    if Settings.TeleportNowTrigger or Runtime.LastTeleportLocation ~= locName then
+        Settings.TeleportNowTrigger = false
+        Runtime.LastTeleportLocation = locName
+        Runtime.StatusText = "Teleporting to " .. locName
+        Runtime.CurrentTargetName = locName
+        Engine.TweenTo(playerHRP, targetCF + Vector3.new(0, 5, 0))
+    end
+end
+
+function Engine.UpdateESP()
+    if not Runtime.ESPFolder then
+        local folder = Instance.new("Folder")
+        folder.Name = "BFCHubESP"
+        folder.Parent = CoreGui
+        Runtime.ESPFolder = folder
+    end
+
+    for _, child in ipairs(Runtime.ESPFolder:GetChildren()) do
+        child:Destroy()
+    end
+
+    local function attachTag(part, text, color)
+        if not part then return end
+        local bb = Instance.new("BillboardGui")
+        bb.Adornee = part
+        bb.Size = UDim2.new(0, 150, 0, 28)
+        bb.StudsOffset = Vector3.new(0, 3, 0)
+        bb.AlwaysOnTop = true
+        bb.Parent = Runtime.ESPFolder
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = text
+        lbl.TextColor3 = color
+        lbl.TextStrokeTransparency = 0.3
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 12
+        lbl.Parent = bb
+    end
+
+    if Settings.ESPPlayers then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("Head") then
+                attachTag(plr.Character.Head, plr.Name, Color3.fromRGB(235, 95, 110))
+            end
+        end
+    end
+
+    if Settings.ESPFruits then
+        for _, f in ipairs(Engine.FindDroppedFruits()) do
+            attachTag(f.Part, "[" .. f.Name .. "]", Color3.fromRGB(205, 125, 255))
+        end
+    end
+
+    if Settings.ESPChestsEnabled then
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Name:lower():find("chest", 1, true) and obj.Transparency < 1 then
+                attachTag(obj, "[Chest] " .. obj.Name, Color3.fromRGB(95, 220, 160))
+            end
+        end
+    end
+
+    if Settings.ESPMonsters then
+        local enemies = workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                local head = mob:FindFirstChild("Head")
+                if head then
+                    attachTag(head, mob.Name, Color3.fromRGB(255, 185, 85))
+                end
+            end
+        end
+    end
+end
+
+function Engine.RestoreLocalPlayerMods(char, hum)
+    if hum then
+        if SavedWalkSpeed ~= nil then
+            hum.WalkSpeed = SavedWalkSpeed
+            SavedWalkSpeed = nil
+        end
+        if SavedJumpPower ~= nil then
+            hum.JumpPower = SavedJumpPower
+            SavedJumpPower = nil
+        end
+    end
+    if char then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                part.CanCollide = true
+            end
+        end
+    end
+    if WaterPlatform then
+        pcall(function() WaterPlatform:Destroy() end)
+        WaterPlatform = nil
+    end
+end
+
+function Engine.StepSteppedPhysics()
+    if not Runtime.Running then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+
+    if Settings.WalkSpeedEnabled and hum then
+        if SavedWalkSpeed == nil then SavedWalkSpeed = hum.WalkSpeed end
+        hum.WalkSpeed = Settings.WalkSpeedValue
+    elseif hum and SavedWalkSpeed ~= nil then
+        hum.WalkSpeed = SavedWalkSpeed
+        SavedWalkSpeed = nil
+    end
+
+    if Settings.JumpPowerEnabled and hum then
+        if SavedJumpPower == nil then SavedJumpPower = hum.JumpPower end
+        hum.UseJumpPower = true
+        hum.JumpPower = Settings.JumpPowerValue
+    elseif hum and SavedJumpPower ~= nil then
+        hum.JumpPower = SavedJumpPower
+        SavedJumpPower = nil
+    end
+
+    if Settings.InfiniteEnergy then
+        local energyVal = char:FindFirstChild("Energy")
+        if energyVal and energyVal:IsA("NumberValue") then
+            energyVal.Value = energyVal.MaxValue or 1000
+        end
+    end
+
+    if Settings.WaterWalk and hrp then
+        Engine.EnsureWaterPlatform(hrp)
+    elseif WaterPlatform then
+        WaterPlatform.CFrame = CFrame.new(0, -500, 0)
+    end
+
+    if Settings.NoClip then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end
+
+-- ============================================================================
+-- 6. MODERN DARK SIDEBAR + CONTENT PANEL UI (12 TABS)
+-- ============================================================================
+local UI = {}
+
+local Palette = {
+    BgMain = Color3.fromRGB(16, 15, 22),
+    BgSidebar = Color3.fromRGB(21, 19, 29),
+    BgCard = Color3.fromRGB(28, 25, 38),
+    BgCardHover = Color3.fromRGB(36, 32, 49),
+    Accent = Color3.fromRGB(130, 82, 235),
+    AccentRed = Color3.fromRGB(210, 62, 88),
+    TextPrimary = Color3.fromRGB(242, 240, 248),
+    TextMuted = Color3.fromRGB(156, 150, 175),
+    Border = Color3.fromRGB(48, 43, 66),
+    ToggleOff = Color3.fromRGB(52, 48, 68),
+}
+
+local TabDefinitions = {
+    { Name = "Tab Info And Status", Icon = "i" },
+    { Name = "Tab Farming", Icon = "F" },
+    { Name = "Tab Setting", Icon = "S" },
+    { Name = "Tab Fishing", Icon = "~" },
+    { Name = "Tab Quest And Item", Icon = "Q" },
+    { Name = "Tab Sea Event", Icon = "W" },
+    { Name = "Tab Mirage And Race", Icon = "M" },
+    { Name = "Tab Volcano Event", Icon = "V" },
+    { Name = "Tab Stats And Esp", Icon = "E" },
+    { Name = "Tab Fruit And Raid", Icon = "R" },
+    { Name = "Tab Local Player", Icon = "P" },
+    { Name = "Tab Teleport", Icon = "T" },
+}
+
+function UI.Build()
+    local existing = CoreGui:FindFirstChild("BFCBloxHubUI")
+    if existing then existing:Destroy() end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "BFCBloxHubUI"
+    gui.ResetOnSpawn = false
+    gui.Parent = CoreGui
+
+    local floatBtn = Instance.new("TextButton")
+    floatBtn.Name = "FloatingToggle"
+    floatBtn.Size = UDim2.new(0, 48, 0, 48)
+    floatBtn.Position = UDim2.new(0, 14, 0.45, 0)
+    floatBtn.BackgroundColor3 = Palette.BgSidebar
+    floatBtn.Text = "BFC"
+    floatBtn.TextColor3 = Palette.TextPrimary
+    floatBtn.Font = Enum.Font.GothamBold
+    floatBtn.TextSize = 15
+    floatBtn.Parent = gui
+    Instance.new("UICorner", floatBtn).CornerRadius = UDim.new(1, 0)
+
+    local floatStroke = Instance.new("UIStroke")
+    floatStroke.Color = Palette.Accent
+    floatStroke.Thickness = 2
+    floatStroke.Parent = floatBtn
+
+    local main = Instance.new("Frame")
+    main.Name = "MainFrame"
+    main.Size = UDim2.new(0, 620, 0, 390)
+    main.Position = UDim2.new(0.5, -310, 0.5, -195)
+    main.BackgroundColor3 = Palette.BgMain
+    main.BorderSizePixel = 0
+    main.Active = true
+    main.Parent = gui
+    Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+
+    local mainStroke = Instance.new("UIStroke")
+    mainStroke.Color = Palette.Border
+    mainStroke.Thickness = 1.5
+    mainStroke.Parent = main
+
+    local uiScaleObj = Instance.new("UIScale")
+    uiScaleObj.Scale = 1
+    uiScaleObj.Parent = main
+
+    local topBar = Instance.new("Frame")
+    topBar.Size = UDim2.new(1, 0, 0, 38)
+    topBar.BackgroundColor3 = Palette.BgSidebar
+    topBar.BorderSizePixel = 0
+    topBar.Parent = main
+    Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 10)
+
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Size = UDim2.new(1, -90, 1, 0)
+    titleLabel.Position = UDim2.new(0, 14, 0, 0)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Text = "BFC HUB : BLOX FRUITS  |  v6-v4 COMPLETE"
+    titleLabel.TextColor3 = Palette.TextPrimary
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.TextSize = 14
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    titleLabel.Parent = topBar
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0, 28, 0, 24)
+    minBtn.Position = UDim2.new(1, -66, 0.5, -12)
+    minBtn.BackgroundColor3 = Palette.BgCard
+    minBtn.Text = "-"
+    minBtn.TextColor3 = Palette.TextPrimary
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.TextSize = 16
+    minBtn.Parent = topBar
+    Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 28, 0, 24)
+    closeBtn.Position = UDim2.new(1, -34, 0.5, -12)
+    closeBtn.BackgroundColor3 = Palette.AccentRed
+    closeBtn.Text = "X"
+    closeBtn.TextColor3 = Palette.TextPrimary
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.TextSize = 13
+    closeBtn.Parent = topBar
+    Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+    local dragging, dragStart, startPos
+    topBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = main.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    floatBtn.MouseButton1Click:Connect(function()
+        main.Visible = not main.Visible
+    end)
+    minBtn.MouseButton1Click:Connect(function()
+        main.Visible = false
+    end)
+    closeBtn.MouseButton1Click:Connect(function()
+        if _G.BFC_HUB_CLEANUP then
+            _G.BFC_HUB_CLEANUP()
+        end
+    end)
+
+    local sidebar = Instance.new("ScrollingFrame")
+    sidebar.Size = UDim2.new(0, 178, 1, -46)
+    sidebar.Position = UDim2.new(0, 8, 0, 42)
+    sidebar.BackgroundColor3 = Palette.BgSidebar
+    sidebar.BorderSizePixel = 0
+    sidebar.ScrollBarThickness = 3
+    sidebar.CanvasSize = UDim2.new(0, 0, 0, #TabDefinitions * 36 + 10)
+    sidebar.Parent = main
+    Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 8)
+
+    local sideLayout = Instance.new("UIListLayout")
+    sideLayout.Padding = UDim.new(0, 4)
+    sideLayout.Parent = sidebar
+
+    local sidePad = Instance.new("UIPadding")
+    sidePad.PaddingTop = UDim.new(0, 6)
+    sidePad.PaddingLeft = UDim.new(0, 6)
+    sidePad.PaddingRight = UDim.new(0, 6)
+    sidePad.Parent = sidebar
+
+    local contentArea = Instance.new("Frame")
+    contentArea.Size = UDim2.new(1, -198, 1, -46)
+    contentArea.Position = UDim2.new(0, 190, 0, 42)
+    contentArea.BackgroundTransparency = 1
+    contentArea.Parent = main
+
+    local pages = {}
+    local tabButtons = {}
+
+    local function createPage(tabName)
+        local page = Instance.new("ScrollingFrame")
+        page.Name = tabName
+        page.Size = UDim2.new(1, 0, 1, 0)
+        page.BackgroundTransparency = 1
+        page.BorderSizePixel = 0
+        page.ScrollBarThickness = 4
+        page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        page.CanvasSize = UDim2.new(0, 0, 0, 0)
+        page.Visible = (tabName == Runtime.ActiveTab)
+        page.Parent = contentArea
+
+        local layout = Instance.new("UIListLayout")
+        layout.Padding = UDim.new(0, 7)
+        layout.Parent = page
+
+        pages[tabName] = page
+        return page
+    end
+
+    local function addSectionHeader(page, text)
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -6, 0, 24)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = text
+        lbl.TextColor3 = Palette.TextPrimary
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 15
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = page
+    end
+
+    local function addToggle(page, labelText, settingKey, callback)
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, -6, 0, 36)
+        card.BackgroundColor3 = Palette.BgCard
+        card.BorderSizePixel = 0
+        card.Parent = page
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -64, 1, 0)
+        lbl.Position = UDim2.new(0, 12, 0, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = Palette.TextPrimary
+        lbl.Font = Enum.Font.GothamMedium
+        lbl.TextSize = 13
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = card
+
+        local pill = Instance.new("TextButton")
+        pill.Size = UDim2.new(0, 42, 0, 20)
+        pill.Position = UDim2.new(1, -52, 0.5, -10)
+        pill.BackgroundColor3 = Settings[settingKey] and Palette.Accent or Palette.ToggleOff
+        pill.Text = ""
+        pill.Parent = card
+        Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+        local knob = Instance.new("Frame")
+        knob.Size = UDim2.new(0, 16, 0, 16)
+        knob.Position = Settings[settingKey] and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
+        knob.BackgroundColor3 = Palette.TextPrimary
+        knob.Parent = pill
+        Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+        pill.MouseButton1Click:Connect(function()
+            Settings[settingKey] = not Settings[settingKey]
+            local state = Settings[settingKey]
+            pill.BackgroundColor3 = state and Palette.Accent or Palette.ToggleOff
+            knob.Position = state and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
+            if callback then callback(state) end
+        end)
+    end
+
+    local function addButton(page, labelText, onClick)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -6, 0, 36)
+        btn.BackgroundColor3 = Palette.Accent
+        btn.Text = labelText
+        btn.TextColor3 = Palette.TextPrimary
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 13
+        btn.Parent = page
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+        btn.MouseButton1Click:Connect(function()
+            if onClick then onClick() end
+        end)
+    end
+
+    local function addDropdown(page, labelText, settingKey, options, callback)
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, -6, 0, 36)
+        card.BackgroundColor3 = Palette.BgCard
+        card.BorderSizePixel = 0
+        card.Parent = page
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(0.55, 0, 1, 0)
+        lbl.Position = UDim2.new(0, 12, 0, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = Palette.TextPrimary
+        lbl.Font = Enum.Font.GothamMedium
+        lbl.TextSize = 13
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = card
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0.4, -10, 0, 24)
+        btn.Position = UDim2.new(0.6, 0, 0.5, -12)
+        btn.BackgroundColor3 = Palette.BgSidebar
+        btn.Text = tostring(Settings[settingKey])
+        btn.TextColor3 = Palette.TextPrimary
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 12
+        btn.Parent = card
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+        local idx = 1
+        for i, v in ipairs(options) do
+            if v == Settings[settingKey] then idx = i break end
+        end
+
+        btn.MouseButton1Click:Connect(function()
+            idx = (idx % #options) + 1
+            Settings[settingKey] = options[idx]
+            btn.Text = tostring(Settings[settingKey])
+            if callback then callback(Settings[settingKey]) end
+        end)
+    end
+
+    local function addInfoCard(page, title, initialVal)
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, -6, 0, 34)
+      
