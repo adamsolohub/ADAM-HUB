@@ -98,6 +98,7 @@ local Settings = {
     AutoNextIsland = true,
 
     BringMobs = true,
+    MergeMode = "Fly Above", -- "Fly Above" | "Front Stack"
     BringRadius = 18,
     MaxBringDistance = 350,
     FastAttack = true,
@@ -426,14 +427,24 @@ end
 -- ============================================================================
 -- 4. COMBAT
 -- ============================================================================
-function Engine.BringEnemies(enemyList, playerHRP, primaryModel)
+function Engine.BringEnemies(enemyList, playerHRP, primary)
     local count = #enemyList
     if not Settings.BringMobs or count <= 1 then
         Runtime.EnemiesGrouped = 0
         return
     end
-    local center = playerHRP.Position + (playerHRP.CFrame.LookVector * math.clamp(Settings.FrontOffset, 4, 10))
-    local ring = math.clamp(Settings.BringRadius * 0.22, 1.5, 5.5)
+
+    local above = (Settings.MergeMode == "Fly Above")
+    local center
+    local ring
+    if above then
+        -- every mob is stacked in one tight point directly under the player
+        center = primary.HRP.Position
+        ring = math.clamp(Settings.BringRadius * 0.08, 0.8, 3)
+    else
+        center = playerHRP.Position + (playerHRP.CFrame.LookVector * math.clamp(Settings.FrontOffset, 4, 10))
+        ring = math.clamp(Settings.BringRadius * 0.22, 1.5, 5.5)
+    end
     local grouped = 0
 
     for index, data in ipairs(enemyList) do
@@ -446,13 +457,14 @@ function Engine.BringEnemies(enemyList, playerHRP, primaryModel)
                     part.AssemblyAngularVelocity = Vector3.zero
                 end
             end
-            local look = Vector3.new(playerHRP.Position.X, center.Y, playerHRP.Position.Z)
-            if mob == primaryModel then
-                hrp.CFrame = CFrame.lookAt(center, look)
+            if mob == primary.Model then
+                if not above then
+                    hrp.CFrame = CFrame.lookAt(center, Vector3.new(playerHRP.Position.X, center.Y, playerHRP.Position.Z))
+                end
             else
-                local a = (index / count) * math.pi * 2
-                local p = Vector3.new(center.X + math.cos(a) * ring, center.Y, center.Z + math.sin(a) * ring)
-                hrp.CFrame = CFrame.lookAt(p, Vector3.new(playerHRP.Position.X, p.Y, playerHRP.Position.Z))
+                local ang = (index / count) * math.pi * 2
+                local p = Vector3.new(center.X + math.cos(ang) * ring, center.Y, center.Z + math.sin(ang) * ring)
+                hrp.CFrame = CFrame.new(p)
                 grouped += 1
             end
         end
@@ -496,19 +508,38 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     Runtime.StatusText = statusLabel .. " -> " .. primary.Model.Name
 
     local targetPos = primary.HRP.Position
-    local dist = (playerHRP.Position - targetPos).Magnitude
 
-    if dist > 14 then
-        Engine.TweenTo(playerHRP, CFrame.lookAt(
-            targetPos + Vector3.new(0, math.max(Settings.HoverHeight, 4), Settings.FrontOffset), targetPos))
-    else
-        if dist > 9 then
-            playerHRP.CFrame = CFrame.lookAt(
-                targetPos + Vector3.new(0, 1.5, Settings.FrontOffset),
-                Vector3.new(targetPos.X, targetPos.Y + 1.5, targetPos.Z))
+    if Settings.MergeMode == "Fly Above" then
+        -- fly above the nearest mob, pull every mob into one stack under you, hover there
+        local hover = math.max(Settings.HoverHeight, 4)
+        local abovePos = targetPos + Vector3.new(0, hover, 0)
+        if (playerHRP.Position - abovePos).Magnitude > 14 then
+            Runtime.HoldPos = nil
+            Engine.TweenTo(playerHRP, CFrame.new(abovePos))
+        else
+            if ActiveTween then
+                pcall(function() ActiveTween:Cancel() end)
+                ActiveTween = nil
+            end
+            Runtime.HoldPos = abovePos
+            Engine.BringEnemies(enemies, playerHRP, primary)
+            Runtime.Engaged = os.clock()
         end
-        Engine.BringEnemies(enemies, playerHRP, primary.Model)
-        Runtime.Engaged = os.clock() -- the Heartbeat attack loop reads this
+    else
+        Runtime.HoldPos = nil
+        local dist = (playerHRP.Position - targetPos).Magnitude
+        if dist > 14 then
+            Engine.TweenTo(playerHRP, CFrame.lookAt(
+                targetPos + Vector3.new(0, math.max(Settings.HoverHeight, 4), Settings.FrontOffset), targetPos))
+        else
+            if dist > 9 then
+                playerHRP.CFrame = CFrame.lookAt(
+                    targetPos + Vector3.new(0, 1.5, Settings.FrontOffset),
+                    Vector3.new(targetPos.X, targetPos.Y + 1.5, targetPos.Z))
+            end
+            Engine.BringEnemies(enemies, playerHRP, primary)
+            Runtime.Engaged = os.clock()
+        end
     end
     return true
 end
@@ -620,13 +651,12 @@ function Engine.FindDroppedFruits()
     local found = {}
     for _, obj in ipairs(workspace:GetChildren()) do
         if obj.Name:lower():find("fruit", 1, true) or obj:GetAttribute("IsFruit") == true then
+            -- real dropped fruits are Tools / have a Handle; map statues named "Fruit" do not
             local part = nil
-            if obj:IsA("BasePart") then
-                part = obj
-            elseif obj:IsA("Model") or obj:IsA("Tool") then
-                part = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+            if obj:IsA("Tool") or obj:FindFirstChild("Handle") then
+                part = obj:FindFirstChild("Handle")
             end
-            if part then
+            if part and part:IsA("BasePart") then
                 table.insert(found, { Object = obj, Part = part, Name = Engine.GetFruitDisplayName(obj) })
             end
         end
@@ -885,6 +915,12 @@ function Engine.StepSteppedPhysics()
         WaterPlatform.CFrame = CFrame.new(0, -500, 0)
     end
 
+    -- keep the player floating exactly above the merged stack (no falling between ticks)
+    if hrp and Runtime.HoldPos and not Runtime.Retreating and os.clock() - Runtime.Engaged < 0.4 then
+        hrp.CFrame = CFrame.new(Runtime.HoldPos) * (hrp.CFrame - hrp.CFrame.Position)
+        hrp.AssemblyLinearVelocity = Vector3.zero
+    end
+
     if Settings.NoClip then
         for _, part in ipairs(char:GetDescendants()) do
             if part:IsA("BasePart") then part.CanCollide = false end
@@ -1033,7 +1069,7 @@ function UI.Build()
     title.Size = UDim2.new(1, -90, 1, 0)
     title.Position = UDim2.new(0, 14, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = "BFC HUB : BLOX FRUITS  |  v6-v6 FIXED"
+    title.Text = "BFC HUB | v6-v6"
     title.TextColor3 = Palette.TextPrimary
     title.Font = Enum.Font.GothamBold
     title.TextSize = 14
@@ -1323,6 +1359,8 @@ function UI.Build()
     local pSet = pages["Tab Setting"]
     addSectionHeader(pSet, "Combat Settings")
     addToggle(pSet, "Bring / Merge Enemies", "BringMobs")
+    addDropdown(pSet, "Merge Mode", "MergeMode", { "Fly Above", "Front Stack" })
+    addDropdown(pSet, "Hover Height", "HoverHeight", { 5, 8, 12, 18 })
     addToggle(pSet, "Fast Attack", "FastAttack")
     addToggle(pSet, "Auto Buso Haki", "AutoBusoHaki")
     addToggle(pSet, "Auto Ken (Observation)", "AutoKenHaki")
