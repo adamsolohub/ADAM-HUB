@@ -1,14 +1,13 @@
 -- ============================================================================
--- BFC HUB : BLOX FRUITS  (v6-v7 FULL FIXED)
--- Fixes & Updates over v6-v6:
---   * Top-bar AR / EN language toggle button (instant full UI translation)
---   * Removed "statue / frozen" lock: no forced Anchored freeze & smooth tween
---     without cancelling active tweens every 0.12s
---   * Fixed video_2.mp4 Jungle / Quest / Water hover behavior: clean quest
---     detection, smooth flight above target/spawn instead of water/air jitter
---   * Removed mob-pulling/merging: hovers/flies above the target mob and
---     cycles/damages the target mob directly underneath without dragging all mobs
---   * Direct combat/tool/remote damage loop (no screen auto-clicker touch needed)
+-- BFC HUB : BLOX FRUITS  (v6-v9 FULL FIXED)
+-- Improvements:
+--   * Pass-by / wide-reach damage: hits mobs automatically within range even
+--     when passing by or hovering above, with configurable reach & rate.
+--   * Reliable movement to mob: uses smooth linear CFrame interpolation +
+--     stamina/velocity clearance + instant fallback step if tween is blocked
+--     or stalled, so the player always travels to the target instead of
+--     standing still.
+--   * Direct weapon activation + combat remote firing without screen auto-clicker.
 -- ============================================================================
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -97,11 +96,14 @@ local Settings = {
     AutoNextIsland = true,
 
     FlyAboveTarget = true,
-    AttackDelay = 0.10,
+    PassByDamage = true,
+    FastAttack = true,
+    DamageReach = 65,
+    AttackDelay = 0.08,
     AutoBusoHaki = true,
     AutoKenHaki = false,
     HoverHeight = 10,
-    TweenSpeed = 260,
+    TweenSpeed = 300,
     AntiAFK = true,
     SafeMode = true,
     RetreatPercent = 30,
@@ -139,7 +141,7 @@ local Settings = {
     WalkSpeedValue = 65,
     JumpPowerEnabled = false,
     JumpPowerValue = 100,
-    NoClip = false,
+    NoClip = true,
     InfiniteEnergy = false,
     WaterWalk = true,
 
@@ -149,7 +151,7 @@ local Settings = {
 
 local Translations = {
     EN = {
-        ["Title"] = "BFC HUB : BLOX FRUITS  |  v6-v7",
+        ["Title"] = "BFC HUB : BLOX FRUITS  |  v6-v9",
         ["Tab Info And Status"] = "Info & Status",
         ["Tab Farming"] = "Farming",
         ["Tab Setting"] = "Setting",
@@ -166,7 +168,7 @@ local Translations = {
         ["Current Action"] = "Current Action",
         ["Current Target"] = "Current Target",
         ["Current Sea"] = "Current Sea",
-        ["Targets Hit"] = "Targets Hit",
+        ["Nearby Mobs"] = "Nearby Mobs",
         ["Damage Ticks"] = "Damage Ticks",
         ["Chests Collected"] = "Chests Collected",
         ["Session Uptime"] = "Session Uptime",
@@ -182,8 +184,10 @@ local Translations = {
         ["Auto Farm Chest"] = "Auto Farm Chest",
         ["Auto Chest Bypass"] = "Auto Chest Bypass (Instant)",
         ["Stop Items"] = "Stop Items (Pause Pickups)",
-        ["Combat Settings"] = "Combat & Fly Settings",
+        ["Combat Settings"] = "Combat & Reach Settings",
         ["Fly Above Target"] = "Fly Above Target (No Mob Pull)",
+        ["Pass By Damage"] = "Pass-By / Long Reach Damage",
+        ["Damage Reach"] = "Reach Distance (Studs)",
         ["Auto Damage"] = "Direct Auto Damage (No Click)",
         ["Auto Buso Haki"] = "Auto Buso Haki",
         ["Auto Ken"] = "Auto Ken (Observation)",
@@ -206,7 +210,7 @@ local Translations = {
         ["Auto Cake Prince"] = "Auto Cake Prince",
         ["Auto Dough King"] = "Auto Dough King",
         ["Auto Mastery Farm"] = "Auto Mastery Farm",
-        ["Quest Note"] = "Flies above each target mob and deals direct damage without dragging mobs.",
+        ["Quest Note"] = "Moves to target mob, hovers above it, and damages mobs in reach without pulling them.",
         ["Sea Events"] = "Sea Events",
         ["Auto Sea Events"] = "Auto Sea Events",
         ["Auto Terror Shark"] = "Auto Terror Shark",
@@ -258,7 +262,7 @@ local Translations = {
         ["Teleport Note"] = "Smoothly flies to the chosen island in your current sea.",
     },
     AR = {
-        ["Title"] = "BFC HUB : بلوكس فروت  |  v6-v7",
+        ["Title"] = "BFC HUB : بلوكس فروت  |  v6-v9",
         ["Tab Info And Status"] = "المعلومات والحالة",
         ["Tab Farming"] = "الفارم",
         ["Tab Setting"] = "الإعدادات",
@@ -275,7 +279,7 @@ local Translations = {
         ["Current Action"] = "الحالة الحالية",
         ["Current Target"] = "الهدف الحالي",
         ["Current Sea"] = "البحر الحالي",
-        ["Targets Hit"] = "الأهداف المصابة",
+        ["Nearby Mobs"] = "الوحوش القريبة",
         ["Damage Ticks"] = "نبضات الضرر",
         ["Chests Collected"] = "الصناديق المجمعة",
         ["Session Uptime"] = "مدة التشغيل",
@@ -291,8 +295,10 @@ local Translations = {
         ["Auto Farm Chest"] = "جمع الصناديق تلقائياً",
         ["Auto Chest Bypass"] = "انتقال سريع للصناديق",
         ["Stop Items"] = "إيقاف التقاط الأدوات مؤقتاً",
-        ["Combat Settings"] = "إعدادات القتال والتحليق",
+        ["Combat Settings"] = "إعدادات القتال والمدى",
         ["Fly Above Target"] = "التحليق فوق الهدف (بدون سحب الوحوش)",
+        ["Pass By Damage"] = "دمج عن بعد / بمجرد المرور بجانبه",
+        ["Damage Reach"] = "مسافة الدمج (Studs)",
         ["Auto Damage"] = "دمج مباشر تلقائي (بدون لمس الشاشة)",
         ["Auto Buso Haki"] = "تفعيل هاكي التصلب تلقائياً",
         ["Auto Ken"] = "تفعيل هاكي التنبؤ تلقائياً",
@@ -303,7 +309,7 @@ local Translations = {
         ["Resume HP %"] = "العودة إذا زاد الدم عن %",
         ["Movement"] = "الحركة",
         ["Hover Height"] = "ارتفاع التحليق فوق الوحش",
-        ["Tween Speed"] = "سرعة الطيران",
+        ["Tween Speed"] = "سرعة الذهاب للهدف",
         ["Fishing Automation"] = "الصيد التلقائي",
         ["Auto Fishing"] = "صيد تلقائي",
         ["Auto Sell Fish"] = "بيع السمك تلقائياً",
@@ -315,7 +321,7 @@ local Translations = {
         ["Auto Cake Prince"] = "أمير الكعك (Cake Prince)",
         ["Auto Dough King"] = "ملك العجين (Dough King)",
         ["Auto Mastery Farm"] = "فارم الماستري",
-        ["Quest Note"] = "يطير فوق كل وحش ويدمجه مباشرة بدون سحب أو تجميع الوحوش مع بعض.",
+        ["Quest Note"] = "يتحرك للوحش، يحلق فوقه، ويدمج الوحوش ضمن المسافة المحددة بدون سحبها.",
         ["Sea Events"] = "أحداث البحر",
         ["Auto Sea Events"] = "أحداث البحر تلقائياً",
         ["Auto Terror Shark"] = "قرش الرعب (Terror Shark)",
@@ -389,6 +395,8 @@ local Runtime = {
     CurrentTargetModel = nil,
     TeleportTarget = nil,
     TeleportName = nil,
+    LastMovePos = nil,
+    LastMoveCheck = 0,
 }
 
 -- ============================================================================
@@ -483,13 +491,13 @@ local LevelQuests = {
 }
 
 -- ============================================================================
--- 3. HELPERS & DIRECT DAMAGE ENGINE
+-- 3. HELPERS & RELIABLE MOVEMENT + PASS-BY DAMAGE ENGINE
 -- ============================================================================
 local Engine = {}
 
 local function ScanRemotes()
     local now = os.clock()
-    if now - LastRemoteScan < 6 and CommF then return end
+    if now - LastRemoteScan < 5 and CommF then return end
     LastRemoteScan = now
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     if remotes then
@@ -574,17 +582,29 @@ end
 function Engine.FindMobSpawn(mobName, fromPos)
     local origin = workspace:FindFirstChild("_WorldOrigin")
     local spawns = origin and origin:FindFirstChild("EnemySpawns")
-    if not spawns then return nil end
-    local key = mobName:lower()
-    local best, bestD = nil, math.huge
-    for _, s in ipairs(spawns:GetChildren()) do
-        if s:IsA("PVInstance") and s.Name:lower():find(key, 1, true) then
-            local p = s:GetPivot().Position
-            local d = (p - fromPos).Magnitude
-            if d < bestD then best, bestD = p, d end
+    if spawns then
+        local key = mobName:lower()
+        local best, bestD = nil, math.huge
+        for _, s in ipairs(spawns:GetChildren()) do
+            if s:IsA("PVInstance") and s.Name:lower():find(key, 1, true) then
+                local p = s:GetPivot().Position
+                local d = (p - fromPos).Magnitude
+                if d < bestD then best, bestD = p, d end
+            end
+        end
+        if best then return best end
+    end
+    local enemies = workspace:FindFirstChild("Enemies")
+    if enemies then
+        local key = mobName:lower()
+        for _, mob in ipairs(enemies:GetChildren()) do
+            if mob.Name:lower():find(key, 1, true) then
+                local _, hrp = Engine.GetCharParts(mob)
+                if hrp then return hrp.Position end
+            end
         end
     end
-    return best
+    return nil
 end
 
 function Engine.EquipWeaponByCategory(category)
@@ -615,9 +635,30 @@ function Engine.EquipWeaponByCategory(category)
     return nil
 end
 
--- Smoothly moves toward target without cancelling/restarting tween every frame
-function Engine.TweenTo(hrp, targetCFrame, allowLowY)
+function Engine.StopTween()
+    if ActiveTween then
+        pcall(function() ActiveTween:Cancel() end)
+        ActiveTween = nil
+        ActiveTweenGoalPos = nil
+    end
+end
+
+-- Moves reliably toward target: unblocks any sit/anchor/platform states,
+-- runs smooth linear CFrame tween, and steps directly toward target if stalled.
+function Engine.MoveTo(hrp, targetCFrame, allowLowY)
     if not hrp or not hrp.Parent then return end
+    local char = hrp.Parent
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.Sit = false
+        if hum.PlatformStand then hum.PlatformStand = false end
+        if hum:GetState() == Enum.HumanoidStateType.Seated then
+            hum:ChangeState(Enum.HumanoidStateType.Running)
+        end
+    end
+    hrp.Anchored = false
+    pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end)
+
     local pos = targetCFrame.Position
     if not allowLowY and pos.Y < 4 and math.abs(pos.X) < 70000 and math.abs(pos.Z) < 70000 then
         pos = Vector3.new(pos.X, 4, pos.Z)
@@ -625,39 +666,40 @@ function Engine.TweenTo(hrp, targetCFrame, allowLowY)
     local finalCF = CFrame.lookAt(pos, pos + targetCFrame.LookVector)
     local dist = (hrp.Position - pos).Magnitude
 
-    if dist <= 3.5 then
-        if ActiveTween then
-            pcall(function() ActiveTween:Cancel() end)
-            ActiveTween = nil
-            ActiveTweenGoalPos = nil
-        end
+    if dist <= 4 then
+        Engine.StopTween()
         hrp.CFrame = finalCF
+        Runtime.LastMovePos = hrp.Position
+        Runtime.LastMoveCheck = os.clock()
         return
     end
 
-    if ActiveTween and ActiveTweenGoalPos and (ActiveTweenGoalPos - pos).Magnitude <= 3.5 then
+    local now = os.clock()
+    if not Runtime.LastMovePos or now - Runtime.LastMoveCheck >= 0.35 then
+        local movedDist = Runtime.LastMovePos and (hrp.Position - Runtime.LastMovePos).Magnitude or 999
+        Runtime.LastMovePos = hrp.Position
+        Runtime.LastMoveCheck = now
+        if movedDist < 3 then
+            Engine.StopTween()
+            local stepDist = math.min(dist, math.max(Settings.TweenSpeed * 0.16, 24))
+            local dir = (pos - hrp.Position).Unit
+            local nextPos = hrp.Position + dir * stepDist
+            hrp.CFrame = CFrame.lookAt(nextPos, pos)
+            return
+        end
+    end
+
+    if ActiveTween and ActiveTweenGoalPos and (ActiveTweenGoalPos - pos).Magnitude <= 4 then
         return
     end
 
-    if ActiveTween then
-        pcall(function() ActiveTween:Cancel() end)
-        ActiveTween = nil
-    end
-
-    local speed = math.max(Settings.TweenSpeed, 60)
-    local t = math.clamp(dist / speed, 0.05, 45)
+    Engine.StopTween()
+    local speed = math.max(Settings.TweenSpeed, 80)
+    local t = math.clamp(dist / speed, 0.04, 45)
     ActiveTweenGoalPos = pos
     local tw = TweenService:Create(hrp, TweenInfo.new(t, Enum.EasingStyle.Linear), { CFrame = finalCF })
     ActiveTween = tw
     tw:Play()
-end
-
-function Engine.StopTween()
-    if ActiveTween then
-        pcall(function() ActiveTween:Cancel() end)
-        ActiveTween = nil
-        ActiveTweenGoalPos = nil
-    end
 end
 
 function Engine.CollectEnemies(originPos, maxDist, filterFn)
@@ -678,9 +720,10 @@ function Engine.CollectEnemies(originPos, maxDist, filterFn)
 end
 
 -- ============================================================================
--- 4. FLY ABOVE EACH TARGET & DIRECT DAMAGE (NO MOB PULL / NO AUTO CLICKER)
+-- 4. FLY ABOVE TARGET & PASS-BY / LONG REACH DIRECT DAMAGE
 -- ============================================================================
-function Engine.DealDirectDamage(targetModel, targetHRP, targetHum)
+function Engine.ApplyDamageToTarget(targetModel, targetHRP)
+    if not targetHRP or not targetHRP.Parent then return end
     local tool = Engine.EquipWeaponByCategory(Settings.SelectWeapon)
     if tool then
         pcall(function()
@@ -696,23 +739,34 @@ function Engine.DealDirectDamage(targetModel, targetHRP, targetHum)
     end
 
     ScanRemotes()
-    if targetHRP and #HitRemotes > 0 then
+    if #HitRemotes > 0 then
         for _, rem in ipairs(HitRemotes) do
             if rem:IsA("RemoteEvent") then
                 pcall(function()
-                    rem:FireServer(targetModel or targetHRP)
+                    rem:FireServer(targetModel or targetHRP, targetHRP.Position)
                 end)
             end
         end
     end
+end
 
+function Engine.StepPassByDamage(playerHRP, filterFn)
+    if not Settings.PassByDamage and not Settings.FastAttack then return end
+    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 20, 160) or 30
+    local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
+    if #nearby == 0 then return end
+
+    for i = 1, math.min(#nearby, 5) do
+        local entry = nearby[i]
+        Engine.ApplyDamageToTarget(entry.Model, entry.HRP)
+    end
     Runtime.AttacksExecuted += 1
 end
 
 function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
-    local radius = Settings.MaxBringDistance
+    local radius = math.max(Settings.MaxBringDistance or 550, 550)
     if modeKind == "AutoRaid" or modeKind == "PirateRaid" or modeKind == "SeaEvent" then
-        radius = math.max(radius, 550)
+        radius = math.max(radius, 750)
     end
 
     local enemies = Engine.CollectEnemies(playerHRP.Position, radius, filterFn)
@@ -720,11 +774,10 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
         Runtime.EnemiesGrouped = 0
         Runtime.CurrentTargetModel = nil
         Runtime.CurrentTargetName = "Searching..."
-        Runtime.StatusText = statusLabel .. " (No Target Nearby)"
+        Runtime.StatusText = statusLabel .. " (No Target)"
         return false
     end
 
-    -- Pick current live target or cycle to next alive mob directly without pulling all mobs together
     local primary = nil
     if Runtime.CurrentTargetModel and Runtime.CurrentTargetModel.Parent then
         local m, hrp, hum = Engine.GetCharParts(Runtime.CurrentTargetModel)
@@ -746,8 +799,8 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
     local distAbove = (playerHRP.Position - abovePos).Magnitude
 
-    if distAbove > 5 then
-        Engine.TweenTo(playerHRP, CFrame.lookAt(abovePos, mobPos), true)
+    if distAbove > 4.5 then
+        Engine.MoveTo(playerHRP, CFrame.lookAt(abovePos, mobPos), true)
     else
         Engine.StopTween()
         playerHRP.CFrame = CFrame.lookAt(abovePos, mobPos)
@@ -756,13 +809,13 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     Runtime.Engaged = os.clock()
     if os.clock() - (Runtime.LastDamageTick or 0) >= math.max(Settings.AttackDelay, 0.08) then
         Runtime.LastDamageTick = os.clock()
-        Engine.DealDirectDamage(primary.Model, primary.HRP, primary.Humanoid)
+        Engine.ApplyDamageToTarget(primary.Model, primary.HRP)
+        Engine.StepPassByDamage(playerHRP, filterFn)
     end
 
     return true
 end
 
--- Quest -> spawn -> fly above & damage state machine
 function Engine.StepAutoLevel(hrp)
     local lvl = Engine.GetPlayerLevel()
     local q = Engine.GetQuestForLevel(lvl)
@@ -776,7 +829,7 @@ function Engine.StepAutoLevel(hrp)
         Runtime.CurrentTargetName = q.QuestName
         if dist > 10 then
             Runtime.StatusText = "Quest NPC: " .. q.QuestName
-            Engine.TweenTo(hrp, q.NpcPos + Vector3.new(0, 4, 0), true)
+            Engine.MoveTo(hrp, q.NpcPos + Vector3.new(0, 4, 0), true)
         else
             Engine.StopTween()
             Runtime.StatusText = "Taking quest " .. q.QuestName
@@ -790,14 +843,14 @@ function Engine.StepAutoLevel(hrp)
 
     local key = q.Mob:lower()
     local function filter(m) return m.Name:lower():find(key, 1, true) ~= nil end
-    local near = Engine.CollectEnemies(hrp.Position, Settings.MaxBringDistance, filter)
+    local near = Engine.CollectEnemies(hrp.Position, math.max(Settings.MaxBringDistance or 550, 550), filter)
 
     if #near == 0 then
         local spawnPos = Engine.FindMobSpawn(q.Mob, hrp.Position)
             or (q.MobPos and q.MobPos.Position) or q.NpcPos.Position
         Runtime.CurrentTargetName = q.Mob
         Runtime.StatusText = "Flying to " .. q.Mob .. " [Lv." .. lvl .. "]"
-        Engine.TweenTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight, 10), 0)), true)
+        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight, 10), 0)), true)
         return true
     end
 
@@ -852,7 +905,7 @@ function Engine.StepChestFarm(hrp)
         Engine.StopTween()
         hrp.CFrame = dest
     else
-        Engine.TweenTo(hrp, dest, true)
+        Engine.MoveTo(hrp, dest, true)
     end
     if shortest <= 6 then
         ChestVisited[best] = now
@@ -903,7 +956,7 @@ function Engine.StepFruitCollect(hrp)
         Engine.StopTween()
         hrp.CFrame = t.Part.CFrame + Vector3.new(0, 1.5, 0)
     else
-        Engine.TweenTo(hrp, t.Part.CFrame + Vector3.new(0, 2, 0), true)
+        Engine.MoveTo(hrp, t.Part.CFrame + Vector3.new(0, 2, 0), true)
     end
     return true
 end
@@ -942,7 +995,7 @@ function Engine.StepTeleport(hrp)
     end
     Runtime.CurrentTargetName = tostring(Runtime.TeleportName)
     Runtime.StatusText = "Flying to " .. tostring(Runtime.TeleportName) .. " (" .. math.floor(dist) .. "m)"
-    Engine.TweenTo(hrp, target, true)
+    Engine.MoveTo(hrp, target, true)
     return true
 end
 
@@ -1307,7 +1360,6 @@ function UI.Build()
         return b
     end
 
-    -- Top Language Toggle Button (AR / EN)
     local langBtn = topButton(Settings.Language == "AR" and "EN" or "AR", -142, 42, Palette.Accent, 11.5)
     local minBtn = topButton("-", -94, 26, Palette.BgCard, 16)
     local closeBtn = topButton("X", -62, 26, Palette.AccentRed, 13)
@@ -1568,7 +1620,7 @@ function UI.Build()
     local lblStatus = addInfoCard(pInfo, "Current Action", Runtime.StatusText)
     local lblTarget = addInfoCard(pInfo, "Current Target", Runtime.CurrentTargetName)
     local lblSea = addInfoCard(pInfo, "Current Sea", CurrentSea)
-    local lblGrouped = addInfoCard(pInfo, "Targets Hit", "0")
+    local lblGrouped = addInfoCard(pInfo, "Nearby Mobs", "0")
     local lblAttacks = addInfoCard(pInfo, "Damage Ticks", "0")
     local lblChests = addInfoCard(pInfo, "Chests Collected", "0")
     local lblUptime = addInfoCard(pInfo, "Session Uptime", "0s")
@@ -1594,6 +1646,8 @@ function UI.Build()
     local pSet = pages["Tab Setting"]
     addSectionHeader(pSet, "Combat Settings")
     addToggle(pSet, "Fly Above Target", "FlyAboveTarget")
+    addToggle(pSet, "Pass By Damage", "PassByDamage")
+    addDropdown(pSet, "Damage Reach", "DamageReach", { 45, 65, 95, 130 })
     addToggle(pSet, "Auto Damage", "FastAttack")
     addToggle(pSet, "Auto Buso Haki", "AutoBusoHaki")
     addToggle(pSet, "Auto Ken", "AutoKenHaki")
@@ -1604,7 +1658,7 @@ function UI.Build()
     addDropdown(pSet, "Resume HP %", "ResumePercent", { 65, 75, 90 })
     addSectionHeader(pSet, "Movement")
     addDropdown(pSet, "Hover Height", "HoverHeight", { 8, 10, 14, 18 })
-    addDropdown(pSet, "Tween Speed", "TweenSpeed", { 180, 260, 340, 420 })
+    addDropdown(pSet, "Tween Speed", "TweenSpeed", { 220, 300, 380, 460 })
 
     -- 4. Fishing
     local pFish = pages["Tab Fishing"]
@@ -1721,7 +1775,7 @@ function UI.Build()
         lblStatus.Text = T("Current Action") .. ": " .. Runtime.StatusText
         lblTarget.Text = T("Current Target") .. ": " .. Runtime.CurrentTargetName
         lblSea.Text = T("Current Sea") .. ": " .. CurrentSea
-        lblGrouped.Text = T("Targets Hit") .. ": " .. tostring(Runtime.EnemiesGrouped)
+        lblGrouped.Text = T("Nearby Mobs") .. ": " .. tostring(Runtime.EnemiesGrouped)
         lblAttacks.Text = T("Damage Ticks") .. ": " .. tostring(Runtime.AttacksExecuted)
         lblChests.Text = T("Chests Collected") .. ": " .. tostring(Runtime.ChestsCollected)
         lblUptime.Text = T("Session Uptime") .. ": " .. tostring(math.floor(os.clock() - Runtime.StartTime)) .. "s"
@@ -1794,7 +1848,7 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             end
         end
 
-        if scanAcc < 0.12 then return end
+        if scanAcc < 0.09 then return end
         scanAcc = 0
 
         local char, hrp, hum = Engine.GetLocalParts()
@@ -1804,13 +1858,18 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             return
         end
 
-        -- Safe Mode: float up without permanently freezing character in statue pose
+        -- Pass-by / wide reach damage whenever near mobs
+        if os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay, 0.08) then
+            Runtime.LastPassTick = os.clock()
+            Engine.StepPassByDamage(hrp, nil)
+        end
+
         local hpFrac = hum.Health / math.max(hum.MaxHealth, 1)
         if Runtime.Retreating then
             if hpFrac * 100 >= Settings.ResumePercent then
                 Runtime.Retreating = false
             else
-                Engine.TweenTo(hrp, hrp.CFrame + Vector3.new(0, 35, 0), true)
+                Engine.MoveTo(hrp, hrp.CFrame + Vector3.new(0, 35, 0), true)
                 Runtime.StatusText = "Safe Mode (" .. math.floor(hpFrac * 100) .. "%)"
                 UIController.UpdateLabels()
                 return
