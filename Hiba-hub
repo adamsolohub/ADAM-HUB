@@ -728,39 +728,148 @@ end
 -- ============================================================================
 -- 4. SMART COMBAT, PASS-BY REACH & QUEST PROGRESS REFRESH
 -- ============================================================================
+local VirtualUserService = nil
+pcall(function()
+    VirtualUserService = game:GetService("VirtualUser")
+end)
+
+local function MatchesWeaponCategory(tool, category)
+    if not tool or not tool:IsA("Tool") then return false end
+    local cat = tostring(category or ""):lower()
+    local tip = tostring(tool.ToolTip or ""):lower()
+    local name = tostring(tool.Name or ""):lower()
+
+    if tip:find(cat, 1, true) then return true end
+
+    if cat == "melee" then
+        local meleeNames = { "combat", "dark step", "electric", "water kung fu", "dragon breath",
+            "superhuman", "death step", "sharkman karate", "electric claw", "dragon talon", "godhuman", "sanguine" }
+        for _, m in ipairs(meleeNames) do
+            if name:find(m, 1, true) then return true end
+        end
+    elseif cat == "sword" then
+        if tip:find("sword", 1, true) or name:find("sword", 1, true) or name:find("katana", 1, true)
+            or name:find(" saber", 1, true) or name:find("cutlass", 1, true) or name:find("dual", 1, true) then
+            return true
+        end
+    elseif cat == "blox fruit" then
+        if tip:find("fruit", 1, true) or tip:find("blox", 1, true) or name:find("fruit", 1, true) then
+            return true
+        end
+    elseif cat == "gun" then
+        if tip:find("gun", 1, true) or name:find("gun", 1, true) or name:find("pistol", 1, true)
+            or name:find("rifle", 1, true) or name:find("bow", 1, true) or name:find("slingshot", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+function Engine.EquipWeaponByCategory(category)
+    local char = LocalPlayer.Character
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    if not char or not backpack then return nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+
+    for _, tool in ipairs(char:GetChildren()) do
+        if MatchesWeaponCategory(tool, category) then
+            return tool
+        end
+    end
+    for _, tool in ipairs(backpack:GetChildren()) do
+        if MatchesWeaponCategory(tool, category) then
+            if hum then pcall(function() hum:EquipTool(tool) end) end
+            return tool
+        end
+    end
+
+    local held = char:FindFirstChildOfClass("Tool")
+    if held then return held end
+
+    local first = backpack:FindFirstChildOfClass("Tool")
+    if first and hum then
+        pcall(function() hum:EquipTool(first) end)
+        return first
+    end
+    return nil
+end
+
 local function EnsureCombatTool()
     local char = LocalPlayer.Character
     if not char then return nil end
     local tool = char:FindFirstChildOfClass("Tool")
-    if tool then return tool end
-    return Engine.EquipWeaponByCategory(Settings.SelectWeapon)
+    if tool and MatchesWeaponCategory(tool, Settings.SelectWeapon) then
+        return tool
+    end
+    local matched = Engine.EquipWeaponByCategory(Settings.SelectWeapon)
+    if matched then return matched end
+    return tool
 end
 
-local function TriggerWeaponStrike()
+local function FireToolRemotes(tool, targetHRP)
+    if not tool then return end
+    for _, child in ipairs(tool:GetDescendants()) do
+        if child:IsA("RemoteEvent") then
+            pcall(function()
+                if targetHRP then
+                    child:FireServer(targetHRP.Position)
+                else
+                    child:FireServer()
+                end
+            end)
+        end
+    end
+end
+
+local function TriggerWeaponStrike(targetHRP)
     local tool = EnsureCombatTool()
     if not tool then return nil end
+
     pcall(function()
         if tool:GetAttribute("Cooldown") then
             tool:SetAttribute("Cooldown", 0)
         end
     end)
+
     pcall(function() tool:Activate() end)
+    FireToolRemotes(tool, targetHRP)
+
+    if VirtualUserService then
+        pcall(function()
+            VirtualUserService:Button1Down(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
+            task.delay(0.03, function()
+                pcall(function()
+                    VirtualUserService:Button1Up(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
+                end)
+            end)
+        end)
+    end
+
     Runtime.AttacksExecuted += 1
     return tool
 end
 
 function Engine.ApplyDamageToTarget(targetModel, targetHRP)
     if not targetHRP or not targetHRP.Parent then return end
-    TriggerWeaponStrike()
+    TriggerWeaponStrike(targetHRP)
 end
 
 function Engine.StepPassByDamage(playerHRP, filterFn)
     if not Settings.PassByDamage and not Settings.FastAttack then return end
     if not playerHRP or not playerHRP.Parent then return end
+
     local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 25, 130) or 45
     local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
-    if #nearby > 0 or Settings.FastAttack then
-        TriggerWeaponStrike()
+
+    if #nearby > 0 then
+        for i = 1, math.min(#nearby, 3) do
+            TriggerWeaponStrike(nearby[i].HRP)
+        end
+        return
+    end
+
+    if Settings.FastAttack then
+        TriggerWeaponStrike(nil)
     end
 end
 
@@ -812,7 +921,7 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     Runtime.StatusText = statusLabel .. " -> " .. primary.Model.Name
 
     local mobPos = primary.HRP.Position
-    local hoverY = math.clamp(Settings.HoverHeight or 10, 6, 16)
+    local hoverY = math.clamp(Settings.HoverHeight or 10, 6, 14)
     local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
     local distAbove = (playerHRP.Position - abovePos).Magnitude
 
@@ -824,7 +933,7 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     end
 
     Runtime.Engaged = os.clock()
-    if os.clock() - (Runtime.LastDamageTick or 0) >= math.max(Settings.AttackDelay or 0.14, 0.14) then
+    if os.clock() - (Runtime.LastDamageTick or 0) >= math.max(Settings.AttackDelay or 0.08, 0.08) then
         Runtime.LastDamageTick = os.clock()
         Engine.ApplyDamageToTarget(primary.Model, primary.HRP)
         Engine.StepPassByDamage(playerHRP, filterFn)
@@ -1883,8 +1992,8 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             return
         end
 
-        -- Pass-by / wide reach damage only while farming is active
-        if FarmingActive() and os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay or 0.14, 0.14) then
+        -- Pass-by / wide reach damage & Auto Damage whenever enabled
+        if (Settings.FastAttack or (Settings.PassByDamage and FarmingActive())) and os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay or 0.08, 0.08) then
             Runtime.LastPassTick = os.clock()
             Engine.StepPassByDamage(hrp, nil)
         end
