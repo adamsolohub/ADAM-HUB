@@ -66,6 +66,39 @@ local function GetUIParent()
     return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
 end
 
+
+-- ============================================================================
+-- SERVER HOP BLOCKER (Prevents accidental server switching on option clicks)
+-- ============================================================================
+local TeleportService = game:GetService("TeleportService")
+local BlockServerHop = true
+
+local function LockServerHop()
+    if not BlockServerHop then return end
+    pcall(function()
+        if hookmetamethod and newcclosure and getnamecallmethod then
+            local oldNamecall
+            oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+                local method = getnamecallmethod()
+                if self == TeleportService and (method == "Teleport" or method == "TeleportAsync" or method == "TeleportToPlaceInstance" or method == "TeleportToPrivateServer") then
+                    return nil
+                end
+                return oldNamecall(self, ...)
+            end))
+        end
+    end)
+    pcall(function()
+        if hookfunction then
+            local noop = function() return nil end
+            if TeleportService.Teleport then hookfunction(TeleportService.Teleport, noop) end
+            if TeleportService.TeleportToPlaceInstance then hookfunction(TeleportService.TeleportToPlaceInstance, noop) end
+            if TeleportService.TeleportAsync then hookfunction(TeleportService.TeleportAsync, noop) end
+        end
+    end)
+end
+
+LockServerHop()
+
 -- ============================================================================
 -- 1. SETTINGS & TRANSLATIONS (AR / EN)
 -- ============================================================================
