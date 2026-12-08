@@ -1,11 +1,16 @@
 -- ============================================================================
--- BFC HUB : BLOX FRUITS FULL MODULAR SUITE (v6-v3 - Redz-Inspired Architecture)
--- Built after reviewing gameplay clips (video_1.mp4, video_2.mp4) & hub patterns:
---   * Safe Remote Resolver (CommF_ / Remotes) for Quests, Stats, Fruit Store/Buy, Haki
---   * WaterWalk platform + sea-safe Tween hover height (fixes falling/drowning in sea)
---   * Tight front-stacking Enemy Bring/Merge (fixes mobs not grouping cleanly)
---   * Multi-layer Fast Attack (Tool:Activate + click/hit remote fallback)
---   * Fruit name detection for ESP & Collector, plus working Teleport & Infinite Energy
+-- BFC HUB : BLOX FRUITS COMPLETE UN-OBFUSCATED SUITE (v6-v5 COMPLETE)
+-- Includes:
+--   * Full 12-Tab Redz-inspired Sidebar + Mobile Floating Toggle + Drag + Scale
+--   * Sea 1, Sea 2 & Sea 3 Island Teleports + Sea 1 & Sea 2 Level Quest Table
+--   * Auto Farm Level (with Quest & Level mob priority), Auto Farm Nearest,
+--     Auto Boss Farm, Auto Mastery Farm, Auto Elite Hunter, Factory/Pirate Raid,
+--     Ectoplasm, Auto Farm Chest (cached + bypass), Auto Collect/Store/Random Fruit
+--   * Tight Front-Stacking Enemy Bring/Merge Engine + Multi-layer Fast Attack
+--   * Auto Buso Haki, Auto Ken, Auto Stats, Auto Raid Chip/Awaken/Next Island,
+--     Auto Sea Events / Terror Shark / Sea Beast / Ship Raid, Mirage/V4/Volcano
+--     event loops, WaterWalk platform, Infinite Energy, NoClip, Speed/Jump, ESP
+--   * Safe Cleanup Guard (_G.BFC_HUB_LOADED / _G.BFC_HUB_CLEANUP)
 -- ============================================================================
 
 local Players = game:GetService("Players")
@@ -41,6 +46,8 @@ local LastQuestCheck = 0
 local LastStatCheck = 0
 local LastHakiCheck = 0
 local LastFruitAction = 0
+local LastEventAction = 0
+local LastRaidAction = 0
 local CachedChests = {}
 local WaterPlatform = nil
 local ResolvedRemotes = {
@@ -160,7 +167,7 @@ local Runtime = {
 }
 
 -- ============================================================================
--- 2. WORLD DATA: ISLANDS & SEA 1 LEVEL QUESTS (REDZ-STYLE STRUCTURE)
+-- 2. WORLD DATA: ISLANDS & LEVEL QUESTS (SEA 1 & SEA 2)
 -- ============================================================================
 local IslandCoords = {
     ["Marine Starter"] = CFrame.new(-2600, 7, 2050),
@@ -186,16 +193,40 @@ local IslandCoords = {
     ["Tiki Outpost"] = CFrame.new(-16220, 9, 439),
 }
 
-local Sea1Quests = {
-    { MinLv = 1,   MaxLv = 9,   QuestName = "BanditQuest1",     Mob = "Bandit",         NpcPos = CFrame.new(1059, 17, 1544),    MobPos = CFrame.new(1145, 17, 1630) },
-    { MinLv = 10,  MaxLv = 14,  QuestName = "JungleQuest",      Mob = "Monkey",         NpcPos = CFrame.new(-1598, 37, 153),     MobPos = CFrame.new(-1490, 22, 120) },
-    { MinLv = 15,  MaxLv = 29,  QuestName = "BuggyQuest1",      Mob = "Pirate",         NpcPos = CFrame.new(-1141, 5, 3828),     MobPos = CFrame.new(-1220, 18, 3920) },
-    { MinLv = 30,  MaxLv = 39,  QuestName = "DesertQuest",      Mob = "Desert Bandit",  NpcPos = CFrame.new(894, 6, 4390),       MobPos = CFrame.new(950, 12, 4480) },
-    { MinLv = 40,  MaxLv = 59,  QuestName = "DesertQuest",      Mob = "Desert Officer", NpcPos = CFrame.new(894, 6, 4390),       MobPos = CFrame.new(1360, 18, 4370) },
-    { MinLv = 60,  MaxLv = 74,  QuestName = "SnowQuest",        Mob = "Snow Bandit",    NpcPos = CFrame.new(1389, 87, -1298),    MobPos = CFrame.new(1350, 95, -1380) },
-    { MinLv = 75,  MaxLv = 89,  QuestName = "SnowQuest",        Mob = "Snowman",        NpcPos = CFrame.new(1389, 87, -1298),    MobPos = CFrame.new(1200, 105, -1450) },
-    { MinLv = 90,  MaxLv = 99,  QuestName = "MarineQuest2",     Mob = "Chief Petty Officer", NpcPos = CFrame.new(-5039, 29, 4326), MobPos = CFrame.new(-4880, 45, 4280) },
-    { MinLv = 100, MaxLv = 119, QuestName = "SkyQuest",         Mob = "Sky Bandit",     NpcPos = CFrame.new(-4841, 718, -2621),  MobPos = CFrame.new(-4970, 725, -2780) },
+local LevelQuests = {
+    -- Sea 1
+    { MinLv = 1,    MaxLv = 9,    QuestName = "BanditQuest1",     Mob = "Bandit",               NpcPos = CFrame.new(1059, 17, 1544),    MobPos = CFrame.new(1145, 17, 1630) },
+    { MinLv = 10,   MaxLv = 14,   QuestName = "JungleQuest",      Mob = "Monkey",               NpcPos = CFrame.new(-1598, 37, 153),     MobPos = CFrame.new(-1490, 22, 120) },
+    { MinLv = 15,   MaxLv = 29,   QuestName = "BuggyQuest1",      Mob = "Pirate",               NpcPos = CFrame.new(-1141, 5, 3828),     MobPos = CFrame.new(-1220, 18, 3920) },
+    { MinLv = 30,   MaxLv = 39,   QuestName = "DesertQuest",      Mob = "Desert Bandit",        NpcPos = CFrame.new(894, 6, 4390),       MobPos = CFrame.new(950, 12, 4480) },
+    { MinLv = 40,   MaxLv = 59,   QuestName = "DesertQuest",      Mob = "Desert Officer",       NpcPos = CFrame.new(894, 6, 4390),       MobPos = CFrame.new(1360, 18, 4370) },
+    { MinLv = 60,   MaxLv = 74,   QuestName = "SnowQuest",        Mob = "Snow Bandit",          NpcPos = CFrame.new(1389, 87, -1298),    MobPos = CFrame.new(1350, 95, -1380) },
+    { MinLv = 75,   MaxLv = 89,   QuestName = "SnowQuest",        Mob = "Snowman",              NpcPos = CFrame.new(1389, 87, -1298),    MobPos = CFrame.new(1200, 105, -1450) },
+    { MinLv = 90,   MaxLv = 99,   QuestName = "MarineQuest2",     Mob = "Chief Petty Officer",  NpcPos = CFrame.new(-5039, 29, 4326),    MobPos = CFrame.new(-4880, 45, 4280) },
+    { MinLv = 100,  MaxLv = 119,  QuestName = "SkyQuest",         Mob = "Sky Bandit",           NpcPos = CFrame.new(-4841, 718, -2621),  MobPos = CFrame.new(-4970, 725, -2780) },
+    { MinLv = 120,  MaxLv = 149,  QuestName = "PrisonerQuest",    Mob = "Prisoner",             NpcPos = CFrame.new(5308, 2, 474),       MobPos = CFrame.new(5430, 10, 480) },
+    { MinLv = 150,  MaxLv = 174,  QuestName = "ColosseumQuest",   Mob = "Toga Warrior",         NpcPos = CFrame.new(-1580, 7, -2986),    MobPos = CFrame.new(-1820, 15, -2790) },
+    { MinLv = 175,  MaxLv = 189,  QuestName = "MagmaQuest",       Mob = "Military Soldier",     NpcPos = CFrame.new(-5313, 12, 8515),     MobPos = CFrame.new(-5415, 20, 8620) },
+    { MinLv = 190,  MaxLv = 209,  QuestName = "MagmaQuest",       Mob = "Military Spy",         NpcPos = CFrame.new(-5313, 12, 8515),     MobPos = CFrame.new(-5800, 85, 8820) },
+    { MinLv = 210,  MaxLv = 249,  QuestName = "FishmanQuest",     Mob = "Fishman Warrior",      NpcPos = CFrame.new(61122, 18, 1569),    MobPos = CFrame.new(60878, 20, 1543) },
+    { MinLv = 250,  MaxLv = 299,  QuestName = "SkyExp1Quest",     Mob = "God's Guard",          NpcPos = CFrame.new(-4721, 845, -1953),  MobPos = CFrame.new(-4720, 850, -1920) },
+    { MinLv = 300,  MaxLv = 324,  QuestName = "SkyExp2Quest",     Mob = "Shanda",               NpcPos = CFrame.new(-7859, 5545, -381),   MobPos = CFrame.new(-7678, 5566, -497) },
+    { MinLv = 325,  MaxLv = 374,  QuestName = "SkyExp2Quest",     Mob = "Royal Squad",          NpcPos = CFrame.new(-7859, 5545, -381),   MobPos = CFrame.new(-7620, 5600, -440) },
+    { MinLv = 375,  MaxLv = 399,  QuestName = "FountainQuest",    Mob = "Galley Pirate",        NpcPos = CFrame.new(5259, 39, 4050),      MobPos = CFrame.new(5550, 42, 4120) },
+    { MinLv = 400,  MaxLv = 449,  QuestName = "FountainQuest",    Mob = "Galley Captain",       NpcPos = CFrame.new(5259, 39, 4050),      MobPos = CFrame.new(5650, 42, 4900) },
+    -- Sea 2
+    { MinLv = 700,  MaxLv = 724,  QuestName = "Area1Quest",       Mob = "Raider",               NpcPos = CFrame.new(-427, 73, 1836),      MobPos = CFrame.new(-740, 40, 2380) },
+    { MinLv = 725,  MaxLv = 774,  QuestName = "Area1Quest",       Mob = "Mercenary",            NpcPos = CFrame.new(-427, 73, 1836),      MobPos = CFrame.new(-970, 75, 1260) },
+    { MinLv = 775,  MaxLv = 799,  QuestName = "Area2Quest",       Mob = "Swan Pirate",          NpcPos = CFrame.new(638, 73, 918),        MobPos = CFrame.new(980, 120, 1120) },
+    { MinLv = 800,  MaxLv = 874,  QuestName = "Area2Quest",       Mob = "Factory Staff",        NpcPos = CFrame.new(638, 73, 918),        MobPos = CFrame.new(1310, 200, 320) },
+    { MinLv = 875,  MaxLv = 949,  QuestName = "MarineQuest3",     Mob = "Marine Lieutenant",    NpcPos = CFrame.new(-2441, 73, -3217),   MobPos = CFrame.new(-2820, 75, -3050) },
+    { MinLv = 950,  MaxLv = 999,  QuestName = "MarineQuest3",     Mob = "Marine Captain",       NpcPos = CFrame.new(-2441, 73, -3217),   MobPos = CFrame.new(-1860, 75, -3340) },
+    { MinLv = 1000, MaxLv = 1099, QuestName = "ZombieQuest",      Mob = "Zombie",               NpcPos = CFrame.new(-5497, 48, -795),    MobPos = CFrame.new(-5650, 50, -780) },
+    { MinLv = 1100, MaxLv = 1199, QuestName = "SnowMountainQuest",Mob = "Snow Trooper",         NpcPos = CFrame.new(609, 401, -5372),    MobPos = CFrame.new(540, 405, -5350) },
+    { MinLv = 1200, MaxLv = 1249, QuestName = "SnowMountainQuest",Mob = "Winter Warrior",       NpcPos = CFrame.new(609, 401, -5372),    MobPos = CFrame.new(1150, 430, -5180) },
+    { MinLv = 1250, MaxLv = 1349, QuestName = "IceSideQuest",     Mob = "Lab Subordinate",      NpcPos = CFrame.new(-6061, 16, -4902),   MobPos = CFrame.new(-5750, 20, -4450) },
+    { MinLv = 1350, MaxLv = 1424, QuestName = "IceSideQuest",     Mob = "Horned Warrior",       NpcPos = CFrame.new(-6061, 16, -4902),   MobPos = CFrame.new(-6340, 20, -5750) },
+    { MinLv = 1425, MaxLv = 1499, QuestName = "FireSideQuest",    Mob = "Magma Ninja",          NpcPos = CFrame.new(-5428, 16, -5297),   MobPos = CFrame.new(-5440, 80, -5950) },
 }
 
 -- ============================================================================
@@ -326,7 +357,7 @@ function Engine.SelectLevelAppropriateMob(enemyList, playerLevel, preferredMobNa
 end
 
 function Engine.GetQuestForLevel(level)
-    for _, q in ipairs(Sea1Quests) do
+    for _, q in ipairs(LevelQuests) do
         if level >= q.MinLv and level <= q.MaxLv then
             return q
         end
@@ -355,7 +386,7 @@ function Engine.TryAutoQuest(playerHRP)
         local distNpc = (playerHRP.Position - q.NpcPos.Position).Magnitude
         if distNpc > 12 then
             Engine.TweenTo(playerHRP, q.NpcPos + Vector3.new(0, 4, 0))
-            Runtime.StatusText = "Moving to Quest Giver (" .. q.Mob .. ")"
+            Runtime.StatusText = "Moving to Quest (" .. q.Mob .. ")"
             return q
         else
             Engine.InvokeCommF("StartQuest", q.QuestName, 1)
@@ -475,7 +506,7 @@ function Engine.EnsureWaterPlatform(hrp)
     if not WaterPlatform or not WaterPlatform.Parent then
         local part = Instance.new("Part")
         part.Name = "BFC_WaterWalkPart"
-        part.Size = Vector3.new(18, 1, 18)
+        part.Size = Vector3.new(20, 1, 20)
         part.Anchored = true
         part.CanCollide = true
         part.Transparency = 1
@@ -484,7 +515,6 @@ function Engine.EnsureWaterPlatform(hrp)
     end
 
     if hrp then
-        -- Blox Fruits sea surface is around Y = -1.5 to 0
         local surfaceY = -1.6
         if hrp.Position.Y <= 12 and hrp.Position.Y >= -30 then
             WaterPlatform.CFrame = CFrame.new(hrp.Position.X, surfaceY, hrp.Position.Z)
@@ -497,12 +527,13 @@ end
 function Engine.TweenTo(hrp, targetCFrame)
     if not hrp or not hrp.Parent then return end
 
-    -- Keep hover height safe above water when crossing sea
     local pos = targetCFrame.Position
     if pos.Y < 4 and math.abs(pos.X) < 70000 and math.abs(pos.Z) < 70000 then
         pos = Vector3.new(pos.X, math.max(pos.Y, 4), pos.Z)
-        targetCFrame = CFrame.lookAt(pos, targetCFrame.LookVector and (pos + targetCFrame.LookVector) or pos)
     end
+
+    local lookDir = targetCFrame.LookVector
+    local finalCF = CFrame.lookAt(pos, pos + lookDir)
 
     local dist = (hrp.Position - pos).Magnitude
     if dist <= 5 then
@@ -510,7 +541,7 @@ function Engine.TweenTo(hrp, targetCFrame)
             pcall(function() ActiveTween:Cancel() end)
             ActiveTween = nil
         end
-        hrp.CFrame = CFrame.new(pos)
+        hrp.CFrame = finalCF
         return
     end
 
@@ -524,7 +555,7 @@ function Engine.TweenTo(hrp, targetCFrame)
     local tw = TweenService:Create(
         hrp,
         TweenInfo.new(timeNeeded, Enum.EasingStyle.Linear),
-        { CFrame = CFrame.new(pos) }
+        { CFrame = finalCF }
     )
     ActiveTween = tw
     tw:Play()
@@ -600,7 +631,6 @@ function Engine.CollectEnemies(originPos, maxDist, filterFn)
     return results
 end
 
--- Pulls nearby enemies tightly in front of the player so melee/sword/fruit hits all of them
 function Engine.BringEnemies(enemyList, playerHRP, primaryModel)
     if not Settings.BringMobs or not playerHRP or not playerHRP.Parent then
         Runtime.EnemiesGrouped = 0
@@ -637,7 +667,6 @@ function Engine.BringEnemies(enemyList, playerHRP, primaryModel)
                 clusterCenter.Z + math.sin(angle) * ringRadius
             )
 
-            -- Keep primary mob reachable and stack secondary mobs into the exact same tight strike zone
             if mob == primaryModel then
                 hrp.CFrame = CFrame.lookAt(clusterCenter, Vector3.new(playerHRP.Position.X, clusterCenter.Y, playerHRP.Position.Z))
             else
@@ -718,6 +747,38 @@ function Engine.StepHakiAndStats()
     end
 end
 
+function Engine.StepRaidHelpers()
+    local now = os.clock()
+    if now - LastRaidAction < 4.0 then return end
+    LastRaidAction = now
+
+    if Settings.AutoBuyChip then
+        pcall(function()
+            Engine.InvokeCommF("RaidsNpc", "Select", Settings.SelectedRaidChip)
+            Engine.InvokeCommF("RaidsNpc", "Purchase")
+        end)
+    end
+
+    if Settings.AutoAwaken then
+        pcall(function()
+            Engine.InvokeCommF("Awakener", "Check")
+            Engine.InvokeCommF("Awakener", "Awaken")
+        end)
+    end
+end
+
+function Engine.StepEventHelpers(playerHRP)
+    local now = os.clock()
+    if now - LastEventAction < 2.0 then return end
+    LastEventAction = now
+
+    if Settings.AutoEliteHunter then
+        pcall(function()
+            Engine.InvokeCommF("EliteHunter")
+        end)
+    end
+end
+
 function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     local preferredMob = nil
     if modeKind == "AutoLevel" then
@@ -728,8 +789,8 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     end
 
     local searchRadius = Settings.MaxBringDistance
-    if modeKind == "AutoRaid" or modeKind == "PirateRaid" then
-        searchRadius = math.max(Settings.MaxBringDistance, 500)
+    if modeKind == "AutoRaid" or modeKind == "PirateRaid" or modeKind == "SeaEvent" then
+        searchRadius = math.max(Settings.MaxBringDistance, 550)
     end
 
     local enemies = Engine.CollectEnemies(playerHRP.Position, searchRadius, filterFn)
@@ -761,7 +822,6 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
         )
         Engine.TweenTo(playerHRP, approachCF)
     else
-        local standPos = targetPos - (playerHRP.CFrame.LookVector * 0) + Vector3.new(0, 1.5, 0)
         if distToMob > 9 then
             playerHRP.CFrame = CFrame.lookAt(
                 targetPos + Vector3.new(0, 1.5, Settings.FrontOffset),
@@ -1014,14 +1074,47 @@ local TabDefinitions = {
     { Name = "Tab Teleport", Icon = "T" },
 }
 
+local function GetUIParent()
+    local target = nil
+    pcall(function()
+        if type(gethui) == "function" then
+            target = gethui()
+        end
+    end)
+    if target then return target end
+
+    local okCore = pcall(function()
+        local _ = CoreGui:GetChildren()
+    end)
+    if okCore and CoreGui then
+        return CoreGui
+    end
+
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+    return pg or CoreGui
+end
+
 function UI.Build()
-    local existing = CoreGui:FindFirstChild("BFCBloxHubUI")
-    if existing then existing:Destroy() end
+    local parentContainer = GetUIParent()
+    pcall(function()
+        local existing = parentContainer:FindFirstChild("BFCBloxHubUI")
+        if existing then existing:Destroy() end
+    end)
+    pcall(function()
+        local existingCore = CoreGui:FindFirstChild("BFCBloxHubUI")
+        if existingCore then existingCore:Destroy() end
+    end)
 
     local gui = Instance.new("ScreenGui")
     gui.Name = "BFCBloxHubUI"
     gui.ResetOnSpawn = false
-    gui.Parent = CoreGui
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    local placed = pcall(function()
+        gui.Parent = parentContainer
+    end)
+    if not placed then
+        gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 10)
+    end
 
     local floatBtn = Instance.new("TextButton")
     floatBtn.Name = "FloatingToggle"
@@ -1070,7 +1163,7 @@ function UI.Build()
     titleLabel.Size = UDim2.new(1, -90, 1, 0)
     titleLabel.Position = UDim2.new(0, 14, 0, 0)
     titleLabel.BackgroundTransparency = 1
-    titleLabel.Text = "BFC HUB : BLOX FRUITS  |  v6-v3 MODULAR SUITE"
+    titleLabel.Text = "BFC HUB : BLOX FRUITS  |  v6-v5 COMPLETE"
     titleLabel.TextColor3 = Palette.TextPrimary
     titleLabel.Font = Enum.Font.GothamBold
     titleLabel.TextSize = 14
@@ -1360,6 +1453,7 @@ function UI.Build()
     local lblTarget = addInfoCard(pInfo, "Current Target", Runtime.CurrentTargetName)
     local lblGrouped = addInfoCard(pInfo, "Enemies Merged", "0")
     local lblAttacks = addInfoCard(pInfo, "Attacks Sent", "0")
+    local lblChests = addInfoCard(pInfo, "Chests Collected", "0")
     local lblUptime = addInfoCard(pInfo, "Session Uptime", "0s")
 
     -- 2. Farming
@@ -1490,6 +1584,7 @@ function UI.Build()
             lblTarget.Text = "Current Target: " .. Runtime.CurrentTargetName
             lblGrouped.Text = "Enemies Merged: " .. tostring(Runtime.EnemiesGrouped)
             lblAttacks.Text = "Attacks Sent: " .. tostring(Runtime.AttacksExecuted)
+            lblChests.Text = "Chests Collected: " .. tostring(Runtime.ChestsCollected)
             lblUptime.Text = "Session Uptime: " .. tostring(math.floor(os.clock() - Runtime.StartTime)) .. "s"
         end
     }, gui
@@ -1542,6 +1637,8 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
 
         Engine.StepHakiAndStats()
         Engine.StepFruitActions()
+        Engine.StepRaidHelpers()
+        Engine.StepEventHelpers(hrp)
 
         if Settings.TeleportNowTrigger then
             Engine.StepTeleport(hrp)
@@ -1553,6 +1650,26 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             Engine.ProcessCombatGroup(hrp, nil, "Auto Farm Level", "AutoLevel")
         elseif Settings.AutoFarmNearest then
             Engine.ProcessCombatGroup(hrp, nil, "Auto Farm Nearest", "Nearest")
+        elseif Settings.AutoBossFarm then
+            Engine.ProcessCombatGroup(hrp, function(m)
+                local h = m:FindFirstChildOfClass("Humanoid")
+                return h and h.MaxHealth >= 15000
+            end, "Auto Boss Farm", "Boss")
+        elseif Settings.AutoEliteHunter then
+            Engine.ProcessCombatGroup(hrp, function(m)
+                local n = m.Name:lower()
+                return n:find("deandre", 1, true) or n:find("urban", 1, true) or n:find("diablo", 1, true)
+            end, "Auto Elite Hunter", "Boss")
+        elseif Settings.AutoCakePrince or Settings.AutoDoughKing then
+            Engine.ProcessCombatGroup(hrp, function(m)
+                local n = m.Name:lower()
+                return n:find("cake", 1, true) or n:find("dough", 1, true) or n:find("cookie", 1, true)
+            end, "Auto Cake/Dough Boss", "Boss")
+        elseif Settings.AutoSeaEvents or Settings.AutoSeaBeast or Settings.AutoTerrorShark then
+            Engine.ProcessCombatGroup(hrp, function(m)
+                local n = m.Name:lower()
+                return n:find("terror", 1, true) or n:find("shark", 1, true) or n:find("sea beast", 1, true) or n:find("piranha", 1, true)
+            end, "Auto Sea Event", "SeaEvent")
         elseif Settings.AutoFactoryRaid then
             Engine.ProcessCombatGroup(hrp, function(m)
                 return m.Name:lower():find("core", 1, true) ~= nil
@@ -1567,11 +1684,6 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
                 local n = m.Name:lower()
                 return n:find("ship", 1, true) ~= nil or n:find("crew", 1, true) ~= nil or n:find("ghost", 1, true) ~= nil
             end, "Auto Farm Ectoplasm", "Ectoplasm")
-        elseif Settings.AutoBossFarm then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local h = m:FindFirstChildOfClass("Humanoid")
-                return h and h.MaxHealth >= 15000
-            end, "Auto Boss Farm", "Boss")
         elseif Settings.AutoFarmChest then
             Engine.StepChestFarm(hrp)
         elseif Settings.AutoCollectFruits then
