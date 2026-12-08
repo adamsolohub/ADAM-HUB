@@ -1,5 +1,5 @@
 -- ============================================================================
--- BFC HUB : BLOX FRUITS  (v6-v9 FULL FIXED)
+-- HIBA HUB : BLOX FRUITS  (FULL IMPROVED EDITION)
 -- ============================================================================
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -9,20 +9,20 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 
-if _G.BFC_HUB_LOADED then
+if _G.HIBA_HUB_LOADED then
     pcall(function()
-        if _G.BFC_HUB_CLEANUP then _G.BFC_HUB_CLEANUP() end
+        if _G.HIBA_HUB_CLEANUP then _G.HIBA_HUB_CLEANUP() end
     end)
 end
-_G.BFC_HUB_LOADED = true
+_G.HIBA_HUB_LOADED = true
 
 local Connections = {}
 local ActiveTween = nil
-local ActiveTweenGoalPos = nil
 local SavedWalkSpeed = nil
 local SavedJumpPower = nil
 local LastChestScan = 0
@@ -33,11 +33,11 @@ local LastKenCheck = 0
 local LastFruitAction = 0
 local LastEventAction = 0
 local LastRaidAction = 0
+local LastClickTime = 0
 local CachedChests = {}
 local ChestVisited = setmetatable({}, { __mode = "k" })
 local WaterPlatform = nil
 local CommF = nil
-local HitRemotes = {}
 local LastRemoteScan = 0
 
 local SEA_BY_PLACE = {
@@ -90,14 +90,15 @@ local Settings = {
     FlyAboveTarget = true,
     PassByDamage = true,
     FastAttack = true,
+    AutoClick = true,
     AutoSkills = false,
     AutoRedeemExpCodes = false,
-    DamageReach = 65,
-    AttackDelay = 0.08,
+    DamageReach = 80,
+    AttackDelay = 0.04,
     AutoBusoHaki = true,
     AutoKenHaki = false,
-    HoverHeight = 10,
-    TweenSpeed = 300,
+    HoverHeight = 9,
+    TweenSpeed = 420,
     AntiAFK = true,
     SafeMode = true,
     RetreatPercent = 30,
@@ -132,9 +133,9 @@ local Settings = {
     AutoRandomFruit = false,
 
     WalkSpeedEnabled = false,
-    WalkSpeedValue = 65,
+    WalkSpeedValue = 75,
     JumpPowerEnabled = false,
-    JumpPowerValue = 100,
+    JumpPowerValue = 110,
     NoClip = true,
     InfiniteEnergy = false,
     WaterWalk = true,
@@ -145,7 +146,7 @@ local Settings = {
 
 local Translations = {
     EN = {
-        ["Title"] = "BFC HUB : BLOX FRUITS  |  v6-v9",
+        ["Title"] = "HIBA HUB : BLOX FRUITS  |  PRO",
         ["Tab Info And Status"] = "Info & Status",
         ["Tab Farming"] = "Farming",
         ["Tab Setting"] = "Setting",
@@ -178,13 +179,14 @@ local Translations = {
         ["Auto Farm Chest"] = "Auto Farm Chest",
         ["Auto Chest Bypass"] = "Auto Chest Bypass (Instant)",
         ["Stop Items"] = "Stop Items (Pause Pickups)",
-        ["Combat Settings"] = "Combat & Reach Settings",
-        ["Fly Above Target"] = "Fly Above Target (No Mob Pull)",
+        ["Combat Settings"] = "Combat & Auto Click",
+        ["Fly Above Target"] = "Fly Above Target",
         ["Pass By Damage"] = "Pass-By / Long Reach Damage",
         ["Damage Reach"] = "Reach Distance (Studs)",
-        ["Auto Damage"] = "Direct Auto Damage (No Click)",
+        ["Auto Damage"] = "Fast Attack Engine",
+        ["Auto Click"] = "Auto Click (Mobile & PC)",
         ["Auto Skills"] = "Auto Skills (Z / X / C / V)",
-        ["2x EXP Codes"] = "Auto 2x EXP Codes (Smart Single Redeem)",
+        ["2x EXP Codes"] = "Auto 2x EXP Codes",
         ["Auto Redeem 2x EXP"] = "Auto Redeem 1 Code Every 20m",
         ["Redeem Next 2x EXP"] = "Redeem Next 2x EXP Code Now",
         ["Auto Buso Haki"] = "Auto Buso Haki",
@@ -197,18 +199,21 @@ local Translations = {
         ["Movement"] = "Movement",
         ["Hover Height"] = "Hover Height Above Mob",
         ["Tween Speed"] = "Flight Speed",
+        ["Server Actions"] = "Server Actions",
+        ["Rejoin Server"] = "Rejoin Current Server",
+        ["Hop Server"] = "Server Hop",
         ["Fishing Automation"] = "Fishing Automation",
         ["Auto Fishing"] = "Auto Fishing",
         ["Auto Sell Fish"] = "Auto Sell Fish",
         ["Fishing Note"] = "Beta: fishing remotes are not wired yet.",
         ["Quests & Bosses"] = "Quests & Bosses",
-        ["Auto Accept Quest"] = "Auto Accept Quest",
+        ["Auto Accept Quest"] = "Auto Accept Quest (Fast)",
         ["Auto Farm Bosses"] = "Auto Farm Bosses",
         ["Auto Elite Hunter"] = "Auto Elite Hunter",
         ["Auto Cake Prince"] = "Auto Cake Prince",
         ["Auto Dough King"] = "Auto Dough King",
         ["Auto Mastery Farm"] = "Auto Mastery Farm",
-        ["Quest Note"] = "Moves to target mob, hovers above it, and damages mobs in reach without pulling them.",
+        ["Quest Note"] = "Fetches quests quickly, flies above targets, and hits nearby mobs fast.",
         ["Sea Events"] = "Sea Events",
         ["Auto Sea Events"] = "Auto Sea Events",
         ["Auto Terror Shark"] = "Auto Terror Shark",
@@ -260,7 +265,7 @@ local Translations = {
         ["Teleport Note"] = "Smoothly flies to the chosen island in your current sea.",
     },
     AR = {
-        ["Title"] = "BFC HUB : بلوكس فروت  |  v6-v9",
+        ["Title"] = "HIBA HUB : بلوكس فروت  |  PRO",
         ["Tab Info And Status"] = "المعلومات والحالة",
         ["Tab Farming"] = "الفارم",
         ["Tab Setting"] = "الإعدادات",
@@ -278,7 +283,7 @@ local Translations = {
         ["Current Target"] = "الهدف الحالي",
         ["Current Sea"] = "البحر الحالي",
         ["Nearby Mobs"] = "الوحوش القريبة",
-        ["Damage Ticks"] = "نبضات الضرر",
+        ["Damage Ticks"] = "نبضات الضرب",
         ["Chests Collected"] = "الصناديق المجمعة",
         ["Session Uptime"] = "مدة التشغيل",
         ["Select Weapon"] = "اختيار السلاح",
@@ -293,13 +298,14 @@ local Translations = {
         ["Auto Farm Chest"] = "جمع الصناديق تلقائياً",
         ["Auto Chest Bypass"] = "انتقال سريع للصناديق",
         ["Stop Items"] = "إيقاف التقاط الأدوات مؤقتاً",
-        ["Combat Settings"] = "إعدادات القتال والمدى",
-        ["Fly Above Target"] = "التحليق فوق الهدف (بدون سحب الوحوش)",
-        ["Pass By Damage"] = "دمج عن بعد / بمجرد المرور بجانبه",
+        ["Combat Settings"] = "القتال والأوتو كليك",
+        ["Fly Above Target"] = "التحليق فوق الهدف",
+        ["Pass By Damage"] = "دمج عن بعد / بمجرد المرور",
         ["Damage Reach"] = "مسافة الدمج (Studs)",
-        ["Auto Damage"] = "دمج مباشر تلقائي (بدون لمس الشاشة)",
+        ["Auto Damage"] = "ضرب سريع تلقائي (Fast Attack)",
+        ["Auto Click"] = "أوتو كليك تلقائي (Auto Click)",
         ["Auto Skills"] = "مهارات تلقائية (Z / X / C / V)",
-        ["2x EXP Codes"] = "تفعيل أكواد الخبرة تلقائياً (بدون كتابة)",
+        ["2x EXP Codes"] = "تفعيل أكواد الخبرة تلقائياً",
         ["Auto Redeem 2x EXP"] = "تفعيل كود واحد تلقائياً كل 20 دقيقة",
         ["Redeem Next 2x EXP"] = "تفعيل الكود التالي تلقائياً الآن",
         ["Auto Buso Haki"] = "تفعيل هاكي التصلب تلقائياً",
@@ -311,19 +317,22 @@ local Translations = {
         ["Resume HP %"] = "العودة إذا زاد الدم عن %",
         ["Movement"] = "الحركة",
         ["Hover Height"] = "ارتفاع التحليق فوق الوحش",
-        ["Tween Speed"] = "سرعة الذهاب للهدف",
+        ["Tween Speed"] = "سرعة الطيران للهدف",
+        ["Server Actions"] = "إعدادات السيرفر",
+        ["Rejoin Server"] = "إعادة الدخول لنفس السيرفر",
+        ["Hop Server"] = "تغيير السيرفر (Server Hop)",
         ["Fishing Automation"] = "الصيد التلقائي",
         ["Auto Fishing"] = "صيد تلقائي",
         ["Auto Sell Fish"] = "بيع السمك تلقائياً",
         ["Fishing Note"] = "نسخة تجريبية: أوامر الصيد غير مربوطة بعد.",
         ["Quests & Bosses"] = "المهام والزعماء",
-        ["Auto Accept Quest"] = "أخذ المهمة تلقائياً",
+        ["Auto Accept Quest"] = "أخذ المهمة تلقائياً (سريع)",
         ["Auto Farm Bosses"] = "قتل الزعماء",
         ["Auto Elite Hunter"] = "صائد النخبة (Elite)",
         ["Auto Cake Prince"] = "أمير الكعك (Cake Prince)",
         ["Auto Dough King"] = "ملك العجين (Dough King)",
         ["Auto Mastery Farm"] = "فارم الماستري",
-        ["Quest Note"] = "يتحرك للوحش، يحلق فوقه، ويدمج الوحوش ضمن المسافة المحددة بدون سحبها.",
+        ["Quest Note"] = "ياخد المهمة بسرعة، يطير فوق الوحوش، ويضرب الأهداف القريبة بسرعة.",
         ["Sea Events"] = "أحداث البحر",
         ["Auto Sea Events"] = "أحداث البحر تلقائياً",
         ["Auto Terror Shark"] = "قرش الرعب (Terror Shark)",
@@ -397,8 +406,6 @@ local Runtime = {
     CurrentTargetModel = nil,
     TeleportTarget = nil,
     TeleportName = nil,
-    LastMovePos = nil,
-    LastMoveCheck = 0,
 }
 
 -- ============================================================================
@@ -493,27 +500,22 @@ local LevelQuests = {
 }
 
 -- ============================================================================
--- 3. ENGINE & COMBAT
+-- 3. ENGINE & FAST MOVEMENT
 -- ============================================================================
 local Engine = {}
 
 local function ScanRemotes()
     local now = os.clock()
-    if now - LastRemoteScan < 5 and CommF then return end
+    if now - LastRemoteScan < 3 and CommF then return end
     LastRemoteScan = now
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     if remotes then
         CommF = remotes:FindFirstChild("CommF_") or remotes:FindFirstChild("CommF") or CommF
     end
-    HitRemotes = {}
     for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
         if obj.Name == "CommF_" or obj.Name == "CommF" then
             CommF = CommF or obj
-        elseif obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-            local n = obj.Name:lower()
-            if n:find("validator", 1, true) or n:find("combat", 1, true) or n:find("hit", 1, true) or n:find("register", 1, true) then
-                table.insert(HitRemotes, obj)
-            end
+            break
         end
     end
 end
@@ -613,7 +615,6 @@ function Engine.StopTween()
     if ActiveTween then
         pcall(function() ActiveTween:Cancel() end)
         ActiveTween = nil
-        ActiveTweenGoalPos = nil
     end
 end
 
@@ -642,16 +643,14 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
     local delta = pos - hrp.Position
     local dist = delta.Magnitude
 
-    if dist <= 4 then
+    if dist <= 6 then
         Engine.StopTween()
         hrp.CFrame = finalCF
-        Runtime.LastMovePos = hrp.Position
-        Runtime.LastMoveCheck = os.clock()
         return
     end
 
-    local speed = math.clamp(Settings.TweenSpeed or 300, 120, 650)
-    local step = math.min(dist, speed * 0.14)
+    local speed = math.clamp(Settings.TweenSpeed or 420, 180, 900)
+    local step = math.min(dist, speed * 0.16)
     local dir = delta.Unit
     local nextPos = hrp.Position + dir * step
     hrp.CFrame = CFrame.new(nextPos, pos)
@@ -675,7 +674,7 @@ function Engine.CollectEnemies(originPos, maxDist, filterFn)
 end
 
 -- ============================================================================
--- 4. COMBAT & SKILLS (NON-INTRUSIVE)
+-- 4. FAST COMBAT + AUTO CLICK + SKILLS
 -- ============================================================================
 local VirtualUserService = nil
 pcall(function()
@@ -686,33 +685,6 @@ local VirtualInputManager = nil
 pcall(function()
     VirtualInputManager = game:GetService("VirtualInputManager")
 end)
-
-local IsInteractingWithUI = false
-table.insert(Connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then
-        IsInteractingWithUI = true
-    end
-end))
-table.insert(Connections, UserInputService.InputEnded:Connect(function(input, gameProcessed)
-    if not gameProcessed then
-        IsInteractingWithUI = false
-    end
-end))
-
-local function IsPointerOverAnyUI(pos2D)
-    if not pos2D then return false end
-    local ok, objs = pcall(function()
-        return LocalPlayer:FindFirstChild("PlayerGui")
-            and LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(pos2D.X, pos2D.Y)
-            or {}
-    end)
-    if ok and objs and #objs > 0 then return true end
-    local ok2, objs2 = pcall(function()
-        return CoreGui:GetGuiObjectsAtPosition(pos2D.X, pos2D.Y)
-    end)
-    if ok2 and objs2 and #objs2 > 0 then return true end
-    return false
-end
 
 local function MatchesWeaponCategory(tool, category)
     if not tool or not tool:IsA("Tool") then return false end
@@ -780,31 +752,7 @@ local function EnsureCombatTool()
     if tool and MatchesWeaponCategory(tool, Settings.SelectWeapon) then
         return tool
     end
-    local matched = Engine.EquipWeaponByCategory(Settings.SelectWeapon)
-    if matched then return matched end
-    return tool
-end
-
-local function FireToolRemotes(tool, targetHRP)
-    if not tool or not targetHRP or not targetHRP.Parent then return end
-    for _, child in ipairs(tool:GetDescendants()) do
-        if child:IsA("RemoteEvent") then
-            pcall(function()
-                child:FireServer(targetHRP.Position)
-            end)
-        end
-    end
-end
-
-local function GetMobScreenPoint(targetHRP)
-    if not targetHRP or not targetHRP.Parent then return nil end
-    local cam = workspace.CurrentCamera
-    if not cam then return nil end
-    local screenPos, onScreen = cam:WorldToViewportPoint(targetHRP.Position)
-    if not onScreen or screenPos.Z <= 0 then return nil end
-    local pt = Vector2.new(screenPos.X, screenPos.Y)
-    if IsPointerOverAnyUI(pt) then return nil end
-    return pt
+    return Engine.EquipWeaponByCategory(Settings.SelectWeapon) or tool
 end
 
 local LastSkillTick = 0
@@ -812,10 +760,9 @@ local SkillKeys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode
 local SkillIndex = 1
 
 local function TriggerAutoSkills(targetHRP)
-    if not Settings.AutoSkills or IsInteractingWithUI then return end
-    if not targetHRP or not targetHRP.Parent then return end
+    if not Settings.AutoSkills or not targetHRP or not targetHRP.Parent then return end
     local now = os.clock()
-    if now - LastSkillTick < 0.45 then return end
+    if now - LastSkillTick < 0.35 then return end
     LastSkillTick = now
 
     local keyCode = SkillKeys[SkillIndex]
@@ -824,7 +771,7 @@ local function TriggerAutoSkills(targetHRP)
     if VirtualInputManager then
         pcall(function()
             VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-            task.delay(0.05, function()
+            task.delay(0.04, function()
                 pcall(function()
                     VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
                 end)
@@ -833,55 +780,68 @@ local function TriggerAutoSkills(targetHRP)
     end
 end
 
-local function TriggerMobAutoClicker(targetHRP)
-    if IsInteractingWithUI then return nil end
+function Engine.FireAutoClick(targetHRP)
+    if not Settings.AutoClick and not Settings.FastAttack then return end
+    local now = os.clock()
+    if now - LastClickTime < math.max(Settings.AttackDelay or 0.04, 0.025) then return end
+    LastClickTime = now
+
     local tool = EnsureCombatTool()
-    if not tool then return nil end
-
-    pcall(function()
-        if tool:GetAttribute("Cooldown") then
-            tool:SetAttribute("Cooldown", 0)
+    if tool then
+        pcall(function()
+            if tool:GetAttribute("Cooldown") then
+                tool:SetAttribute("Cooldown", 0)
+            end
+            tool:Activate()
+        end)
+        if targetHRP and targetHRP.Parent then
+            for _, child in ipairs(tool:GetDescendants()) do
+                if child:IsA("RemoteEvent") then
+                    pcall(function() child:FireServer(targetHRP.Position) end)
+                end
+            end
         end
-    end)
+    end
 
-    pcall(function() tool:Activate() end)
-    if targetHRP and targetHRP.Parent then
-        FireToolRemotes(tool, targetHRP)
-        local mobPt = GetMobScreenPoint(targetHRP)
-        if mobPt and VirtualUserService then
-            pcall(function()
-                local cf = workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new()
-                VirtualUserService:ClickButton1(mobPt, cf)
-            end)
-        end
+    if Settings.AutoClick and VirtualUserService then
+        pcall(function()
+            local cam = workspace.CurrentCamera
+            local cf = cam and cam.CFrame or CFrame.new()
+            local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+            local clickPos = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+            if targetHRP and targetHRP.Parent and cam then
+                local sp, onScreen = cam:WorldToViewportPoint(targetHRP.Position)
+                if onScreen and sp.Z > 0 then
+                    clickPos = Vector2.new(sp.X, sp.Y)
+                end
+            end
+            VirtualUserService:ClickButton1(clickPos, cf)
+        end)
     end
 
     TriggerAutoSkills(targetHRP)
     Runtime.AttacksExecuted += 1
-    return tool
 end
 
 function Engine.ApplyDamageToTarget(targetModel, targetHRP)
     if not targetHRP or not targetHRP.Parent then return end
-    TriggerMobAutoClicker(targetHRP)
+    Engine.FireAutoClick(targetHRP)
 end
 
 function Engine.StepPassByDamage(playerHRP, filterFn)
-    if not Settings.PassByDamage and not Settings.FastAttack then return end
-    if not playerHRP or not playerHRP.Parent or IsInteractingWithUI then return end
+    if not Settings.PassByDamage and not Settings.FastAttack and not Settings.AutoClick then return end
+    if not playerHRP or not playerHRP.Parent then return end
 
-    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 25, 130) or 45
+    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 80, 30, 160) or 55
     local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
-
     if #nearby > 0 then
-        for i = 1, math.min(#nearby, 3) do
-            TriggerMobAutoClicker(nearby[i].HRP)
-        end
+        Engine.FireAutoClick(nearby[1].HRP)
         return
     end
 
-    if Settings.FastAttack then
-        TriggerMobAutoClicker(Runtime.CurrentTargetModel and Runtime.CurrentTargetModel:FindFirstChild("HumanoidRootPart") or nil)
+    if Settings.FastAttack or Settings.AutoClick then
+        local curHRP = Runtime.CurrentTargetModel and Runtime.CurrentTargetModel:FindFirstChild("HumanoidRootPart")
+        Engine.FireAutoClick(curHRP)
     end
 end
 
@@ -902,9 +862,9 @@ local function GetQuestProgressText()
 end
 
 function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
-    local radius = 550
+    local radius = 650
     if modeKind == "AutoRaid" or modeKind == "PirateRaid" or modeKind == "SeaEvent" then
-        radius = 750
+        radius = 850
     end
 
     local enemies = Engine.CollectEnemies(playerHRP.Position, radius, filterFn)
@@ -933,11 +893,11 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     Runtime.StatusText = statusLabel .. " -> " .. primary.Model.Name
 
     local mobPos = primary.HRP.Position
-    local hoverY = math.clamp(Settings.HoverHeight or 10, 6, 14)
+    local hoverY = math.clamp(Settings.HoverHeight or 9, 6, 15)
     local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
     local distAbove = (playerHRP.Position - abovePos).Magnitude
 
-    if distAbove > 4.5 then
+    if distAbove > 4 then
         Engine.MoveTo(playerHRP, CFrame.new(abovePos), true)
     else
         Engine.StopTween()
@@ -945,11 +905,8 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     end
 
     Runtime.Engaged = os.clock()
-    if os.clock() - (Runtime.LastDamageTick or 0) >= math.max(Settings.AttackDelay or 0.08, 0.08) then
-        Runtime.LastDamageTick = os.clock()
-        Engine.ApplyDamageToTarget(primary.Model, primary.HRP)
-        Engine.StepPassByDamage(playerHRP, filterFn)
-    end
+    Engine.ApplyDamageToTarget(primary.Model, primary.HRP)
+    Engine.StepPassByDamage(playerHRP, filterFn)
 
     return true
 end
@@ -972,13 +929,13 @@ function Engine.StepAutoLevel(hrp)
     if Settings.AutoQuest and (not Engine.QuestActive() or questDone) then
         local dist = (hrp.Position - q.NpcPos.Position).Magnitude
         Runtime.CurrentTargetName = q.QuestName
-        if dist > 10 then
+        if dist > 12 then
             Runtime.StatusText = "Quest NPC: " .. q.QuestName
-            Engine.MoveTo(hrp, q.NpcPos + Vector3.new(0, 4, 0), true)
+            Engine.MoveTo(hrp, q.NpcPos + Vector3.new(0, 3.5, 0), true)
         else
             Engine.StopTween()
-            Runtime.StatusText = "Refreshing quest " .. q.QuestName
-            if os.clock() - LastQuestCall > 1.8 then
+            Runtime.StatusText = "Taking quest " .. q.QuestName
+            if os.clock() - LastQuestCall > 0.7 then
                 LastQuestCall = os.clock()
                 Engine.CommFAsync("StartQuest", q.QuestName, q.QuestLevel)
             end
@@ -988,14 +945,14 @@ function Engine.StepAutoLevel(hrp)
 
     local key = q.Mob:lower()
     local function filter(m) return m.Name:lower():find(key, 1, true) ~= nil end
-    local near = Engine.CollectEnemies(hrp.Position, 550, filter)
+    local near = Engine.CollectEnemies(hrp.Position, 650, filter)
 
     if #near == 0 then
         local spawnPos = Engine.FindMobSpawn(q.Mob, hrp.Position)
             or (q.MobPos and q.MobPos.Position) or q.NpcPos.Position
         Runtime.CurrentTargetName = q.Mob
         Runtime.StatusText = "Flying to " .. q.Mob .. " [Lv." .. lvl .. "]"
-        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight or 10, 10), 0)), true)
+        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight or 9, 9), 0)), true)
         return true
     end
 
@@ -1004,8 +961,20 @@ function Engine.StepAutoLevel(hrp)
 end
 
 -- ============================================================================
--- 5. CHEST / FRUIT / TELEPORT / EXP CODES / HAKI / STATS
+-- 5. CHEST / FRUIT / TELEPORT / EXP CODES / HAKI / STATS / SERVER
 -- ============================================================================
+function Engine.RejoinServer()
+    pcall(function()
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+    end)
+end
+
+function Engine.ServerHop()
+    pcall(function()
+        TeleportService:Teleport(game.PlaceId, LocalPlayer)
+    end)
+end
+
 function Engine.GetChests()
     local now = os.clock()
     if now - LastChestScan >= 3 or #CachedChests == 0 then
@@ -1032,7 +1001,7 @@ function Engine.StepChestFarm(hrp)
             table.remove(chests, i)
         else
             local seen = ChestVisited[c]
-            if not seen or now - seen > 30 then
+            if not seen or now - seen > 25 then
                 local d = (c.Position - hrp.Position).Magnitude
                 if d < shortest then best, shortest = c, d end
             end
@@ -1146,23 +1115,11 @@ function Engine.StepTeleport(hrp)
 end
 
 local ExpCodesList = {
-    "SUB2GAMERROBOT_EXP1",
-    "EASTEREXP",
-    "Axiore",
-    "StrawHatMaine",
-    "TantaiGaming",
-    "Bluxxy",
-    "Sub2Fer999",
-    "Enyu_is_Pro",
-    "JCWK",
-    "StarcodeHEO",
-    "MagicBUS",
-    "KittGaming",
-    "Sub2CaptainMaui",
-    "Sub2OfficialNoobie",
-    "TheGreatAce",
-    "Sub2NoobMaster123",
-    "Sub2Daigrock",
+    "SUB2GAMERROBOT_EXP1", "EASTEREXP", "Axiore", "StrawHatMaine",
+    "TantaiGaming", "Bluxxy", "Sub2Fer999", "Enyu_is_Pro",
+    "JCWK", "StarcodeHEO", "MagicBUS", "KittGaming",
+    "Sub2CaptainMaui", "Sub2OfficialNoobie", "TheGreatAce",
+    "Sub2NoobMaster123", "Sub2Daigrock",
 }
 local CurrentExpCodeIndex = 1
 local LastExpRedeemTime = 0
@@ -1182,7 +1139,7 @@ function Engine.RedeemSingleExpCode()
     for _ = 1, #ExpCodesList do
         local code = ExpCodesList[CurrentExpCodeIndex]
         CurrentExpCodeIndex = (CurrentExpCodeIndex % #ExpCodesList) + 1
-        local res = nil
+        local res = ""
         if redeemRemote then
             local ok, out = pcall(function()
                 if redeemRemote:IsA("RemoteFunction") then
@@ -1200,11 +1157,11 @@ function Engine.RedeemSingleExpCode()
 
         LastExpRedeemTime = os.clock()
         Runtime.StatusText = "Code: " .. code .. " -> " .. (res ~= "" and res or "Activated")
-        local low = (res or ""):lower()
+        local low = res:lower()
         if not (low:find("already", 1, true) or low:find("invalid", 1, true) or low:find("expired", 1, true)) then
             return code, res
         end
-        task.wait(0.25)
+        task.wait(0.2)
     end
     return nil, "All codes checked"
 end
@@ -1212,19 +1169,19 @@ end
 function Engine.StepHakiAndStats()
     local now = os.clock()
 
-    if Settings.AutoBusoHaki and now - LastHakiCheck >= 6 then
+    if Settings.AutoBusoHaki and now - LastHakiCheck >= 4 then
         LastHakiCheck = now
         local char = LocalPlayer.Character
         if char and not char:FindFirstChild("HasBuso") then
             Engine.CommFAsync("Buso")
         end
     end
-    if Settings.AutoKenHaki and now - LastKenCheck >= 10 then
+    if Settings.AutoKenHaki and now - LastKenCheck >= 8 then
         LastKenCheck = now
         Engine.CommFAsync("Ken", true)
     end
 
-    if now - LastStatCheck >= 1.5 then
+    if now - LastStatCheck >= 1.2 then
         LastStatCheck = now
         local data = LocalPlayer:FindFirstChild("Data")
         local ptsObj = data and data:FindFirstChild("Points")
@@ -1275,7 +1232,7 @@ end
 function Engine.UpdateESP()
     if not Runtime.ESPFolder then
         local folder = Instance.new("Folder")
-        folder.Name = "BFCHubESP"
+        folder.Name = "HibaHubESP"
         folder.Parent = GetUIParent()
         Runtime.ESPFolder = folder
     end
@@ -1331,7 +1288,7 @@ end
 function Engine.EnsureWaterPlatform(hrp)
     if not WaterPlatform or not WaterPlatform.Parent then
         local part = Instance.new("Part")
-        part.Name = "BFC_WaterWalkPart"
+        part.Name = "HIBA_WaterWalkPart"
         part.Size = Vector3.new(24, 1, 24)
         part.Anchored = true
         part.CanCollide = true
@@ -1410,7 +1367,7 @@ function Engine.StepSteppedPhysics()
 end
 
 -- ============================================================================
--- 7. UI WITH TOP AR / EN TOGGLE
+-- 7. UI (HIBA HUB)
 -- ============================================================================
 local UI = {}
 
@@ -1418,7 +1375,6 @@ local Palette = {
     BgMain = Color3.fromRGB(16, 15, 22),
     BgSidebar = Color3.fromRGB(21, 19, 29),
     BgCard = Color3.fromRGB(28, 25, 38),
-    BgCardHover = Color3.fromRGB(36, 32, 49),
     Accent = Color3.fromRGB(130, 82, 235),
     AccentRed = Color3.fromRGB(210, 62, 88),
     TextPrimary = Color3.fromRGB(242, 240, 248),
@@ -1445,16 +1401,16 @@ local TabDefinitions = {
 function UI.Build()
     local parent = GetUIParent()
     pcall(function()
-        local old = parent:FindFirstChild("BFCBloxHubUI")
+        local old = parent:FindFirstChild("HibaBloxHubUI")
         if old then old:Destroy() end
     end)
     pcall(function()
-        local old = CoreGui:FindFirstChild("BFCBloxHubUI")
+        local old = CoreGui:FindFirstChild("HibaBloxHubUI")
         if old then old:Destroy() end
     end)
 
     local gui = Instance.new("ScreenGui")
-    gui.Name = "BFCBloxHubUI"
+    gui.Name = "HibaBloxHubUI"
     gui.ResetOnSpawn = false
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     if not pcall(function() gui.Parent = parent end) then
@@ -1503,15 +1459,15 @@ function UI.Build()
 
     local floatBtn = Instance.new("TextButton")
     floatBtn.Name = "FloatingToggle"
-    floatBtn.Size = UDim2.new(0, 48, 0, 48)
+    floatBtn.Size = UDim2.new(0, 50, 0, 50)
     floatBtn.Position = UDim2.new(0, 14, 0.45, 0)
     floatBtn.BackgroundColor3 = Palette.BgSidebar
-    floatBtn.Text = "BFC"
+    floatBtn.Text = "HIBA"
     floatBtn.TextColor3 = Palette.TextPrimary
     floatBtn.Font = Enum.Font.GothamBold
-    floatBtn.TextSize = 15
+    floatBtn.TextSize = 13
     floatBtn.Parent = gui
-    corner(floatBtn, 24)
+    corner(floatBtn, 25)
     local fs = Instance.new("UIStroke")
     fs.Color = Palette.Accent
     fs.Thickness = 2
@@ -1580,7 +1536,7 @@ function UI.Build()
     end)
     minBtn.MouseButton1Click:Connect(function() main.Visible = false end)
     closeBtn.MouseButton1Click:Connect(function()
-        if _G.BFC_HUB_CLEANUP then _G.BFC_HUB_CLEANUP() end
+        if _G.HIBA_HUB_CLEANUP then _G.HIBA_HUB_CLEANUP() end
     end)
 
     local sidebar = Instance.new("ScrollingFrame")
@@ -1820,9 +1776,7 @@ function UI.Build()
 
     addSectionHeader(pInfo, "2x EXP Codes")
     addToggle(pInfo, "Auto Redeem 2x EXP", "AutoRedeemExpCodes", function(state)
-        if state then
-            LastExpRedeemTime = 0
-        end
+        if state then LastExpRedeemTime = 0 end
     end)
     addButton(pInfo, "Redeem Next 2x EXP", function()
         task.spawn(Engine.RedeemSingleExpCode)
@@ -1848,8 +1802,9 @@ function UI.Build()
     addSectionHeader(pSet, "Combat Settings")
     addToggle(pSet, "Fly Above Target", "FlyAboveTarget")
     addToggle(pSet, "Pass By Damage", "PassByDamage")
-    addDropdown(pSet, "Damage Reach", "DamageReach", { 45, 65, 95, 130 })
+    addDropdown(pSet, "Damage Reach", "DamageReach", { 55, 80, 110, 150 })
     addToggle(pSet, "Auto Damage", "FastAttack")
+    addToggle(pSet, "Auto Click", "AutoClick")
     addToggle(pSet, "Auto Skills", "AutoSkills")
     addToggle(pSet, "Auto Buso Haki", "AutoBusoHaki")
     addToggle(pSet, "Auto Ken", "AutoKenHaki")
@@ -1859,8 +1814,11 @@ function UI.Build()
     addDropdown(pSet, "Retreat HP %", "RetreatPercent", { 20, 30, 45 })
     addDropdown(pSet, "Resume HP %", "ResumePercent", { 65, 75, 90 })
     addSectionHeader(pSet, "Movement")
-    addDropdown(pSet, "Hover Height", "HoverHeight", { 8, 10, 14, 18 })
-    addDropdown(pSet, "Tween Speed", "TweenSpeed", { 220, 300, 380, 460 })
+    addDropdown(pSet, "Hover Height", "HoverHeight", { 7, 9, 12, 16 })
+    addDropdown(pSet, "Tween Speed", "TweenSpeed", { 300, 420, 560, 720 })
+    addSectionHeader(pSet, "Server Actions")
+    addButton(pSet, "Rejoin Server", Engine.RejoinServer)
+    addButton(pSet, "Hop Server", Engine.ServerHop)
 
     local pFish = pages["Tab Fishing"]
     addSectionHeader(pFish, "Fishing Automation")
@@ -1929,7 +1887,7 @@ function UI.Build()
     local pLocal = pages["Tab Local Player"]
     addSectionHeader(pLocal, "Movement & Character Mods")
     addToggle(pLocal, "Enable Custom WalkSpeed", "WalkSpeedEnabled")
-    addDropdown(pLocal, "WalkSpeed Value", "WalkSpeedValue", { 32, 65, 100, 150 })
+    addDropdown(pLocal, "WalkSpeed Value", "WalkSpeedValue", { 40, 75, 110, 160 })
     addToggle(pLocal, "Enable Custom JumpPower", "JumpPowerEnabled")
     addToggle(pLocal, "NoClip", "NoClip")
     addToggle(pLocal, "Infinite Energy", "InfiniteEnergy")
@@ -2041,7 +1999,7 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             end
         end
 
-        if scanAcc < 0.09 then return end
+        if scanAcc < 0.05 then return end
         scanAcc = 0
 
         local char, hrp, hum = Engine.GetLocalParts()
@@ -2051,8 +2009,7 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             return
         end
 
-        if (Settings.FastAttack or (Settings.PassByDamage and FarmingActive())) and os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay or 0.08, 0.08) then
-            Runtime.LastPassTick = os.clock()
+        if Settings.FastAttack or Settings.AutoClick or (Settings.PassByDamage and FarmingActive()) then
             Engine.StepPassByDamage(hrp, nil)
         end
 
@@ -2157,7 +2114,7 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
     end)
 end))
 
-_G.BFC_HUB_CLEANUP = function()
+_G.HIBA_HUB_CLEANUP = function()
     Runtime.Running = false
     Runtime.TeleportTarget = nil
     Engine.StopTween()
@@ -2175,5 +2132,5 @@ _G.BFC_HUB_CLEANUP = function()
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     pcall(function() Engine.RestoreLocalPlayerMods(char, hum) end)
-    _G.BFC_HUB_LOADED = nil
+    _G.HIBA_HUB_LOADED = nil
 end
