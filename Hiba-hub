@@ -669,7 +669,7 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
     if not allowLowY and pos.Y < 4 and math.abs(pos.X) < 70000 and math.abs(pos.Z) < 70000 then
         pos = Vector3.new(pos.X, 4, pos.Z)
     end
-    local finalCF = CFrame.lookAt(pos, pos + targetCFrame.LookVector)
+    local finalCF = CFrame.new(pos)
     local dist = (hrp.Position - pos).Magnitude
 
     if dist <= 4 then
@@ -690,7 +690,7 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
             local stepDist = math.min(dist, math.max(Settings.TweenSpeed * 0.16, 24))
             local dir = (pos - hrp.Position).Unit
             local nextPos = hrp.Position + dir * stepDist
-            hrp.CFrame = CFrame.lookAt(nextPos, pos)
+            hrp.CFrame = CFrame.new(nextPos)
             return
         end
     end
@@ -726,13 +726,8 @@ function Engine.CollectEnemies(originPos, maxDist, filterFn)
 end
 
 -- ============================================================================
--- 4. FLY ABOVE TARGET & PASS-BY / LONG REACH DIRECT DAMAGE
+-- 4. SMART COMBAT, PASS-BY REACH & QUEST PROGRESS REFRESH
 -- ============================================================================
-local VirtualInputManager = nil
-pcall(function()
-    VirtualInputManager = game:GetService("VirtualInputManager")
-end)
-
 local function EnsureCombatTool()
     local char = LocalPlayer.Character
     if not char then return nil end
@@ -741,67 +736,48 @@ local function EnsureCombatTool()
     return Engine.EquipWeaponByCategory(Settings.SelectWeapon)
 end
 
-local function TriggerWeaponStrike(targetHRP)
+local function TriggerWeaponStrike()
     local tool = EnsureCombatTool()
     if not tool then return nil end
-
     pcall(function()
         if tool:GetAttribute("Cooldown") then
             tool:SetAttribute("Cooldown", 0)
         end
     end)
-
     pcall(function() tool:Activate() end)
-
-    if VirtualInputManager then
-        pcall(function()
-            local cam = workspace.CurrentCamera
-            local vp = cam and cam.ViewportSize or Vector2.new(800, 450)
-            local x, y = math.floor(vp.X * 0.72), math.floor(vp.Y * 0.62)
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
-        end)
-    end
-
-    if targetHRP and targetHRP.Parent then
-        pcall(function()
-            local char = LocalPlayer.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            if hrp and (hrp.Position - targetHRP.Position).Magnitude <= 95 then
-                local lookAtPos = Vector3.new(targetHRP.Position.X, hrp.Position.Y, targetHRP.Position.Z)
-                if (lookAtPos - hrp.Position).Magnitude > 0.5 then
-                    hrp.CFrame = CFrame.lookAt(hrp.Position, lookAtPos)
-                end
-            end
-        end)
-    end
-
+    Runtime.AttacksExecuted += 1
     return tool
 end
 
 function Engine.ApplyDamageToTarget(targetModel, targetHRP)
     if not targetHRP or not targetHRP.Parent then return end
-    TriggerWeaponStrike(targetHRP)
+    TriggerWeaponStrike()
 end
 
 function Engine.StepPassByDamage(playerHRP, filterFn)
     if not Settings.PassByDamage and not Settings.FastAttack then return end
     if not playerHRP or not playerHRP.Parent then return end
-
-    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 25, 130) or 40
+    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 25, 130) or 45
     local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
-
-    if #nearby > 0 then
-        local nearest = nearby[1]
-        TriggerWeaponStrike(nearest.HRP)
-        Runtime.AttacksExecuted += 1
-        return
+    if #nearby > 0 or Settings.FastAttack then
+        TriggerWeaponStrike()
     end
+end
 
-    if Settings.FastAttack then
-        TriggerWeaponStrike(nil)
-        Runtime.AttacksExecuted += 1
+local function GetQuestProgressText()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local main = pg and pg:FindFirstChild("Main")
+    local qf = main and main:FindFirstChild("Quest")
+    if not qf or not qf.Visible then return nil, nil, nil end
+    for _, d in ipairs(qf:GetDescendants()) do
+        if d:IsA("TextLabel") and type(d.Text) == "string" then
+            local cur, req = d.Text:match("%((%d+)%s*/%s*(%d+)%)")
+            if cur and req then
+                return tonumber(cur), tonumber(req), d.Text
+            end
+        end
     end
+    return nil, nil, nil
 end
 
 function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
@@ -836,15 +812,15 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     Runtime.StatusText = statusLabel .. " -> " .. primary.Model.Name
 
     local mobPos = primary.HRP.Position
-    local hoverY = math.clamp(Settings.HoverHeight, 6, 18)
+    local hoverY = math.clamp(Settings.HoverHeight or 10, 6, 16)
     local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
     local distAbove = (playerHRP.Position - abovePos).Magnitude
 
-    if distAbove > 4.5 then
-        Engine.MoveTo(playerHRP, CFrame.lookAt(abovePos, mobPos), true)
+    if distAbove > 5 then
+        Engine.MoveTo(playerHRP, CFrame.new(abovePos), true)
     else
         Engine.StopTween()
-        playerHRP.CFrame = CFrame.lookAt(abovePos, mobPos)
+        playerHRP.CFrame = CFrame.new(abovePos)
     end
 
     Runtime.Engaged = os.clock()
@@ -865,7 +841,14 @@ function Engine.StepAutoLevel(hrp)
         return Engine.ProcessCombatGroup(hrp, nil, "Auto Farm Level [Lv." .. lvl .. "]", "Nearest")
     end
 
-    if Settings.AutoQuest and not Engine.QuestActive() then
+    local curKills, reqKills = GetQuestProgressText()
+    local questDone = (curKills ~= nil and reqKills ~= nil and curKills >= reqKills)
+    if questDone then
+        Runtime.CurrentTargetModel = nil
+        LastQuestCall = 0
+    end
+
+    if Settings.AutoQuest and (not Engine.QuestActive() or questDone) then
         local dist = (hrp.Position - q.NpcPos.Position).Magnitude
         Runtime.CurrentTargetName = q.QuestName
         if dist > 10 then
@@ -873,8 +856,8 @@ function Engine.StepAutoLevel(hrp)
             Engine.MoveTo(hrp, q.NpcPos + Vector3.new(0, 4, 0), true)
         else
             Engine.StopTween()
-            Runtime.StatusText = "Taking quest " .. q.QuestName
-            if os.clock() - LastQuestCall > 2.5 then
+            Runtime.StatusText = "Refreshing quest " .. q.QuestName
+            if os.clock() - LastQuestCall > 1.8 then
                 LastQuestCall = os.clock()
                 Engine.CommFAsync("StartQuest", q.QuestName, q.QuestLevel)
             end
@@ -891,11 +874,12 @@ function Engine.StepAutoLevel(hrp)
             or (q.MobPos and q.MobPos.Position) or q.NpcPos.Position
         Runtime.CurrentTargetName = q.Mob
         Runtime.StatusText = "Flying to " .. q.Mob .. " [Lv." .. lvl .. "]"
-        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight, 10), 0)), true)
+        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight or 10, 10), 0)), true)
         return true
     end
 
-    return Engine.ProcessCombatGroup(hrp, filter, "Auto Farm Level [Lv." .. lvl .. "]", "AutoLevel")
+    local progTag = (curKills and reqKills) and (" [" .. curKills .. "/" .. reqKills .. "]") or ""
+    return Engine.ProcessCombatGroup(hrp, filter, "Auto Farm Level [Lv." .. lvl .. "]" .. progTag, "AutoLevel")
 end
 
 -- ============================================================================
@@ -1899,8 +1883,8 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             return
         end
 
-        -- Pass-by / wide reach damage whenever near mobs
-        if os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay or 0.14, 0.14) then
+        -- Pass-by / wide reach damage only while farming is active
+        if FarmingActive() and os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay or 0.14, 0.14) then
             Runtime.LastPassTick = os.clock()
             Engine.StepPassByDamage(hrp, nil)
         end
