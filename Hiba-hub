@@ -70,34 +70,7 @@ end
 -- ============================================================================
 -- SERVER HOP BLOCKER (Prevents accidental server switching on option clicks)
 -- ============================================================================
-local TeleportService = game:GetService("TeleportService")
-local BlockServerHop = true
-
-local function LockServerHop()
-    if not BlockServerHop then return end
-    pcall(function()
-        if hookmetamethod and newcclosure and getnamecallmethod then
-            local oldNamecall
-            oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-                local method = getnamecallmethod()
-                if self == TeleportService and (method == "Teleport" or method == "TeleportAsync" or method == "TeleportToPlaceInstance" or method == "TeleportToPrivateServer") then
-                    return nil
-                end
-                return oldNamecall(self, ...)
-            end))
-        end
-    end)
-    pcall(function()
-        if hookfunction then
-            local noop = function() return nil end
-            if TeleportService.Teleport then hookfunction(TeleportService.Teleport, noop) end
-            if TeleportService.TeleportToPlaceInstance then hookfunction(TeleportService.TeleportToPlaceInstance, noop) end
-            if TeleportService.TeleportAsync then hookfunction(TeleportService.TeleportAsync, noop) end
-        end
-    end)
-end
-
-LockServerHop()
+-- Safe mode: no hitbox resizing, no remote spam, no risky metamethod hooks
 
 -- ============================================================================
 -- 1. SETTINGS & TRANSLATIONS (AR / EN)
@@ -755,159 +728,36 @@ end
 -- ============================================================================
 -- 4. FLY ABOVE TARGET & PASS-BY / LONG REACH DIRECT DAMAGE
 -- ============================================================================
-local VirtualInputManager = nil
-pcall(function()
-    VirtualInputManager = game:GetService("VirtualInputManager")
-end)
-
-local HitboxParts = {}
-local LastHitboxScan = 0
-
-local function ScanCombatRemotesAndHitboxes()
-    local now = os.clock()
-    if now - LastRemoteScan >= 3 then
-        LastRemoteScan = now
-        HitRemotes = {}
-        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-        if remotes then
-            CommF = remotes:FindFirstChild("CommF_") or remotes:FindFirstChild("CommF") or CommF
-            for _, obj in ipairs(remotes:GetDescendants()) do
-                if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-                    table.insert(HitRemotes, obj)
-                end
-            end
-        end
-        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-            if obj.Name == "CommF_" or obj.Name == "CommF" then
-                CommF = CommF or obj
-            elseif obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-                local n = obj.Name:lower()
-                if n:find("validator", 1, true) or n:find("combat", 1, true) or n:find("hit", 1, true)
-                    or n:find("attack", 1, true) or n:find("register", 1, true) or n:find("damage", 1, true) then
-                    table.insert(HitRemotes, obj)
-                end
-            end
-        end
-    end
-
-    if now - LastHitboxScan >= 2 then
-        LastHitboxScan = now
-        HitboxParts = {}
-        for _, folderName in ipairs({ "Enemies", "Characters" }) do
-            local folder = workspace:FindFirstChild(folderName)
-            if folder then
-                for _, model in ipairs(folder:GetChildren()) do
-                    if model ~= LocalPlayer.Character then
-                        local hum = model:FindFirstChildOfClass("Humanoid")
-                        local hrp = model:FindFirstChild("HumanoidRootPart")
-                        if hum and hum.Health > 0 and hrp then
-                            for _, part in ipairs(model:GetDescendants()) do
-                                if part:IsA("BasePart") then
-                                    table.insert(HitboxParts, { Model = model, HRP = hrp, Part = part })
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-end
-
-local function FireToolActivation()
+local function FireWeaponSafe()
+    if not Settings.FastAttack and not Settings.PassByDamage then return nil end
     local char = LocalPlayer.Character
-    local tool = char and char:FindFirstChildOfClass("Tool")
+    if not char then return nil end
+    local tool = char:FindFirstChildOfClass("Tool")
     if not tool then
         tool = Engine.EquipWeaponByCategory(Settings.SelectWeapon)
     end
     if not tool then return nil end
-
-    pcall(function()
-        if tool:GetAttribute("Cooldown") then
-            tool:SetAttribute("Cooldown", 0)
-        end
-    end)
-
     pcall(function() tool:Activate() end)
-
-    if VirtualInputManager then
-        pcall(function()
-            local cam = workspace.CurrentCamera
-            local vp = cam and cam.ViewportSize or Vector2.new(800, 450)
-            local x, y = math.floor(vp.X * 0.75), math.floor(vp.Y * 0.65)
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
-        end)
-    end
-
     return tool
 end
 
 function Engine.ApplyDamageToTarget(targetModel, targetHRP)
     if not targetHRP or not targetHRP.Parent then return end
-    local tool = FireToolActivation()
-    local targetPart = (targetModel and (targetModel:FindFirstChild("HumanoidRootPart") or targetModel:FindFirstChild("Head"))) or targetHRP
-    local pos = targetPart.Position
-
-    if tool then
-        for _, rem in ipairs(tool:GetDescendants()) do
-            if rem:IsA("RemoteEvent") then
-                pcall(function() rem:FireServer(targetPart, pos) end)
-                pcall(function() rem:FireServer(pos) end)
-            elseif rem:IsA("RemoteFunction") then
-                pcall(function() rem:InvokeServer(targetPart, pos) end)
-            end
-        end
-    end
-
-    ScanCombatRemotesAndHitboxes()
-    for _, rem in ipairs(HitRemotes) do
-        if rem:IsA("RemoteEvent") then
-            local n = rem.Name:lower()
-            if not n:find("commf", 1, true) then
-                pcall(function() rem:FireServer(targetPart, pos) end)
-                pcall(function() rem:FireServer({ targetPart }, pos) end)
-                pcall(function() rem:FireServer(targetModel) end)
-            end
-        end
-    end
-end
-
-function Engine.ExpandNearbyMobHitboxes(playerHRP, reach)
-    if not playerHRP or not playerHRP.Parent then return end
-    ScanCombatRemotesAndHitboxes()
-    local px, py, pz = playerHRP.Position.X, playerHRP.Position.Y, playerHRP.Position.Z
-    local rSq = reach * reach
-    for _, item in ipairs(HitboxParts) do
-        local p = item.Part
-        if p and p.Parent then
-            local dx = p.Position.X - px
-            local dy = p.Position.Y - py
-            local dz = p.Position.Z - pz
-            if (dx * dx + dy * dy + dz * dz) <= rSq then
-                pcall(function()
-                    p.CanCollide = false
-                    p.Massless = true
-                    if p.Name == "HumanoidRootPart" then
-                        p.Size = Vector3.new(28, 28, 28)
-                    end
-                end)
-            end
-        end
-    end
+    FireWeaponSafe()
 end
 
 function Engine.StepPassByDamage(playerHRP, filterFn)
     if not Settings.PassByDamage and not Settings.FastAttack then return end
-    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 20, 160) or 35
-    Engine.ExpandNearbyMobHitboxes(playerHRP, reach)
+    if not playerHRP or not playerHRP.Parent then return end
+    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 45, 15, 90) or 35
     local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
-    if #nearby == 0 then return end
-
-    for i = 1, math.min(#nearby, 8) do
-        local entry = nearby[i]
-        Engine.ApplyDamageToTarget(entry.Model, entry.HRP)
+    if #nearby == 0 then
+        if Settings.FastAttack then
+            FireWeaponSafe()
+        end
+        return
     end
+    FireWeaponSafe()
     Runtime.AttacksExecuted += 1
 end
 
@@ -955,7 +805,7 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     end
 
     Runtime.Engaged = os.clock()
-    if os.clock() - (Runtime.LastDamageTick or 0) >= math.max(Settings.AttackDelay, 0.08) then
+    if os.clock() - (Runtime.LastDamageTick or 0) >= math.max(Settings.AttackDelay or 0.2, 0.18) then
         Runtime.LastDamageTick = os.clock()
         Engine.ApplyDamageToTarget(primary.Model, primary.HRP)
         Engine.StepPassByDamage(playerHRP, filterFn)
@@ -2007,7 +1857,7 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
         end
 
         -- Pass-by / wide reach damage whenever near mobs
-        if os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay, 0.08) then
+        if os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay or 0.2, 0.18) then
             Runtime.LastPassTick = os.clock()
             Engine.StepPassByDamage(hrp, nil)
         end
