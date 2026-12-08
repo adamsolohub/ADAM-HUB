@@ -104,6 +104,8 @@ local Settings = {
     FlyAboveTarget = true,
     PassByDamage = true,
     FastAttack = true,
+    AutoSkills = false,
+    AutoRedeemExpCodes = false,
     DamageReach = 65,
     AttackDelay = 0.08,
     AutoBusoHaki = true,
@@ -195,6 +197,10 @@ local Translations = {
         ["Pass By Damage"] = "Pass-By / Long Reach Damage",
         ["Damage Reach"] = "Reach Distance (Studs)",
         ["Auto Damage"] = "Direct Auto Damage (No Click)",
+        ["Auto Skills"] = "Auto Skills (Z / X / C / V)",
+        ["2x EXP Codes"] = "Auto 2x EXP Codes (Smart Single Redeem)",
+        ["Auto Redeem 2x EXP"] = "Auto Redeem 1 Code Every 20m",
+        ["Redeem Next 2x EXP"] = "Redeem Next 2x EXP Code Now",
         ["Auto Buso Haki"] = "Auto Buso Haki",
         ["Auto Ken"] = "Auto Ken (Observation)",
         ["Anti-AFK"] = "Anti-AFK Protection",
@@ -306,6 +312,10 @@ local Translations = {
         ["Pass By Damage"] = "دمج عن بعد / بمجرد المرور بجانبه",
         ["Damage Reach"] = "مسافة الدمج (Studs)",
         ["Auto Damage"] = "دمج مباشر تلقائي (بدون لمس الشاشة)",
+        ["Auto Skills"] = "مهارات تلقائية (Z / X / C / V)",
+        ["2x EXP Codes"] = "تفعيل أكواد الخبرة تلقائياً (بدون كتابة)",
+        ["Auto Redeem 2x EXP"] = "تفعيل كود واحد تلقائياً كل 20 دقيقة",
+        ["Redeem Next 2x EXP"] = "تفعيل الكود التالي تلقائياً الآن",
         ["Auto Buso Haki"] = "تفعيل هاكي التصلب تلقائياً",
         ["Auto Ken"] = "تفعيل هاكي التنبؤ تلقائياً",
         ["Anti-AFK"] = "منع الخروج بسبب الخمول",
@@ -649,8 +659,9 @@ function Engine.StopTween()
     end
 end
 
--- Moves reliably toward target: unblocks any sit/anchor/platform states,
--- runs smooth linear CFrame tween, and steps directly toward target if stalled.
+-- Moves reliably toward target: clears seat/velocity states and uses smooth
+-- Heartbeat/stepped linear displacement + direct CFrame movement so Auto Farm Level
+-- never hangs or freezes on mobile.
 function Engine.MoveTo(hrp, targetCFrame, allowLowY)
     if not hrp or not hrp.Parent then return end
     local char = hrp.Parent
@@ -663,14 +674,18 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
         end
     end
     hrp.Anchored = false
-    pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end)
+    pcall(function()
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.AssemblyAngularVelocity = Vector3.zero
+    end)
 
     local pos = targetCFrame.Position
     if not allowLowY and pos.Y < 4 and math.abs(pos.X) < 70000 and math.abs(pos.Z) < 70000 then
         pos = Vector3.new(pos.X, 4, pos.Z)
     end
     local finalCF = CFrame.new(pos)
-    local dist = (hrp.Position - pos).Magnitude
+    local delta = pos - hrp.Position
+    local dist = delta.Magnitude
 
     if dist <= 4 then
         Engine.StopTween()
@@ -680,32 +695,11 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
         return
     end
 
-    local now = os.clock()
-    if not Runtime.LastMovePos or now - Runtime.LastMoveCheck >= 0.35 then
-        local movedDist = Runtime.LastMovePos and (hrp.Position - Runtime.LastMovePos).Magnitude or 999
-        Runtime.LastMovePos = hrp.Position
-        Runtime.LastMoveCheck = now
-        if movedDist < 3 then
-            Engine.StopTween()
-            local stepDist = math.min(dist, math.max(Settings.TweenSpeed * 0.16, 24))
-            local dir = (pos - hrp.Position).Unit
-            local nextPos = hrp.Position + dir * stepDist
-            hrp.CFrame = CFrame.new(nextPos)
-            return
-        end
-    end
-
-    if ActiveTween and ActiveTweenGoalPos and (ActiveTweenGoalPos - pos).Magnitude <= 4 then
-        return
-    end
-
-    Engine.StopTween()
-    local speed = math.max(Settings.TweenSpeed, 80)
-    local t = math.clamp(dist / speed, 0.04, 45)
-    ActiveTweenGoalPos = pos
-    local tw = TweenService:Create(hrp, TweenInfo.new(t, Enum.EasingStyle.Linear), { CFrame = finalCF })
-    ActiveTween = tw
-    tw:Play()
+    local speed = math.clamp(Settings.TweenSpeed or 300, 120, 650)
+    local step = math.min(dist, speed * 0.14)
+    local dir = delta.Unit
+    local nextPos = hrp.Position + dir * step
+    hrp.CFrame = CFrame.new(nextPos, pos)
 end
 
 function Engine.CollectEnemies(originPos, maxDist, filterFn)
@@ -859,6 +853,39 @@ local function GetMobScreenPoint(targetHRP)
     return pt
 end
 
+
+local VirtualInputManager = nil
+pcall(function()
+    VirtualInputManager = game:GetService("VirtualInputManager")
+end)
+
+local LastSkillTick = 0
+local SkillKeys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V }
+local SkillIndex = 1
+
+local function TriggerAutoSkills(targetHRP)
+    if not Settings.AutoSkills then return end
+    if IsInteractingWithUI then return end
+    if not targetHRP or not targetHRP.Parent then return end
+    local now = os.clock()
+    if now - LastSkillTick < 0.45 then return end
+    LastSkillTick = now
+
+    local keyCode = SkillKeys[SkillIndex]
+    SkillIndex = (SkillIndex % #SkillKeys) + 1
+
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
+            task.delay(0.05, function()
+                pcall(function()
+                    VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
+                end)
+            end)
+        end)
+    end
+end
+
 local function TriggerMobAutoClicker(targetHRP)
     -- Never interfere when the player is touching/clicking UI or menu controls
     if IsInteractingWithUI then return nil end
@@ -885,6 +912,7 @@ local function TriggerMobAutoClicker(targetHRP)
         end
     end
 
+    TriggerAutoSkills(targetHRP)
     Runtime.AttacksExecuted += 1
     return tool
 end
@@ -967,11 +995,11 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
     local distAbove = (playerHRP.Position - abovePos).Magnitude
 
-    if distAbove > 5 then
+    if distAbove > 4.5 then
         Engine.MoveTo(playerHRP, CFrame.new(abovePos), true)
     else
         Engine.StopTween()
-        playerHRP.CFrame = CFrame.new(abovePos)
+        playerHRP.CFrame = CFrame.new(abovePos, mobPos)
     end
 
     Runtime.Engaged = os.clock()
@@ -1173,6 +1201,71 @@ function Engine.StepTeleport(hrp)
     Runtime.StatusText = "Flying to " .. tostring(Runtime.TeleportName) .. " (" .. math.floor(dist) .. "m)"
     Engine.MoveTo(hrp, target, true)
     return true
+end
+
+
+local ExpCodesList = {
+    "SUB2GAMERROBOT_EXP1",
+    "EASTEREXP",
+    "Axiore",
+    "StrawHatMaine",
+    "TantaiGaming",
+    "Bluxxy",
+    "Sub2Fer999",
+    "Enyu_is_Pro",
+    "JCWK",
+    "StarcodeHEO",
+    "MagicBUS",
+    "KittGaming",
+    "Sub2CaptainMaui",
+    "Sub2OfficialNoobie",
+    "TheGreatAce",
+    "Sub2NoobMaster123",
+    "Sub2Daigrock",
+}
+local CurrentExpCodeIndex = 1
+local LastExpRedeemTime = 0
+
+function Engine.RedeemSingleExpCode()
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local redeemRemote = remotes and (remotes:FindFirstChild("Redeem") or remotes:FindFirstChild("RedeemCode"))
+    if not redeemRemote then
+        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+            if (obj:IsA("RemoteFunction") or obj:IsA("RemoteEvent")) and obj.Name:lower():find("redeem", 1, true) then
+                redeemRemote = obj
+                break
+            end
+        end
+    end
+
+    for _ = 1, #ExpCodesList do
+        local code = ExpCodesList[CurrentExpCodeIndex]
+        CurrentExpCodeIndex = (CurrentExpCodeIndex % #ExpCodesList) + 1
+        local res = nil
+        if redeemRemote then
+            local ok, out = pcall(function()
+                if redeemRemote:IsA("RemoteFunction") then
+                    return redeemRemote:InvokeServer(code)
+                else
+                    redeemRemote:FireServer(code)
+                    return "Sent"
+                end
+            end)
+            if ok then res = tostring(out or "") end
+        else
+            local out = Engine.InvokeCommF("Redeem", code)
+            res = tostring(out or "")
+        end
+
+        LastExpRedeemTime = os.clock()
+        Runtime.StatusText = "Code: " .. code .. " -> " .. (res ~= "" and res or "Activated")
+        local low = (res or ""):lower()
+        if not (low:find("already", 1, true) or low:find("invalid", 1, true) or low:find("expired", 1, true)) then
+            return code, res
+        end
+        task.wait(0.25)
+    end
+    return nil, "All codes checked"
 end
 
 function Engine.StepHakiAndStats()
@@ -1744,62 +1837,82 @@ function UI.Build()
         local lbl = cardLabel(card, T(key) .. ": " .. initial, 1, -20)
         lbl.Position = UDim2.new(0, 10, 0, 0)
         lbl.TextSize = 12
-        return lbl
+        retu    addSectionHeader(pInfo, "2x EXP Codes")
+    addToggle(pInfo, "Auto Redeem 2x EXP", "AutoRedeemExpCodes", function(state)
+        if state then
+            LastExpRedeemTime = 0
+        end
+    end)
+    addButton(pInfo, "Redeem Next 2x EXP", function()
+        task.spawn(Engine.RedeemSingleExpCode)
+    end)
+
+", Info = "20m 2x EXP" },
+        { Code = "TheGreatAce", Info = "20m 2x EXP" },
+        { Code = "Sub2NoobMaster123", Info = "20m 2x EXP" },
+        { Code = "Sub2Daigrock", Info = "20m 2x EXP" },
+    }
+    local expIdx = 1
+    local expCard = newCard(pInfo, 68)
+    local expTitle = Instance.new("TextLabel")
+    expTitle.Size = UDim2.new(1, -20, 0, 24)
+    expTitle.Position = UDim2.new(0, 10, 0, 4)
+    expTitle.BackgroundTransparency = 1
+    expTitle.TextColor3 = Palette.TextPrimary
+    expTitle.Font = Enum.Font.GothamBold
+    expTitle.TextSize = 12
+    expTitle.TextXAlignment = Enum.TextXAlignment.Left
+    expTitle.Parent = expCard
+
+    local expCopyBtn = Instance.new("TextButton")
+    expCopyBtn.Size = UDim2.new(0.46, 0, 0, 26)
+    expCopyBtn.Position = UDim2.new(0.03, 0, 0, 34)
+    expCopyBtn.BackgroundColor3 = Palette.Accent
+    expCopyBtn.Text = "Copy Current"
+    expCopyBtn.TextColor3 = Palette.TextPrimary
+    expCopyBtn.Font = Enum.Font.GothamBold
+    expCopyBtn.TextSize = 11.5
+    expCopyBtn.Parent = expCard
+    corner(expCopyBtn, 6)
+
+    local expNextBtn = Instance.new("TextButton")
+    expNextBtn.Size = UDim2.new(0.46, 0, 0, 26)
+    expNextBtn.Position = UDim2.new(0.51, 0, 0, 34)
+    expNextBtn.BackgroundColor3 = Palette.BgSidebar
+    expNextBtn.Text = "Next Code >>"
+    expNextBtn.TextColor3 = Palette.TextPrimary
+    expNextBtn.Font = Enum.Font.GothamBold
+    expNextBtn.TextSize = 11.5
+    expNextBtn.Parent = expCard
+    corner(expNextBtn, 6)
+
+    local function refreshExpCard()
+        local cur = ExpCodesList[expIdx]
+        expTitle.Text = string.format("[%d/%d] %s (%s)", expIdx, #ExpCodesList, cur.Code, cur.Info)
     end
+    refreshExpCard()
 
-    for i, tab in ipairs(TabDefinitions) do
-        createPage(tab.Name)
-        local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, 0, 0, 30)
-        btn.LayoutOrder = i
-        btn.BackgroundColor3 = (tab.Name == Runtime.ActiveTab) and Palette.BgCardHover or Palette.BgSidebar
-        btn.Text = "   [" .. tab.Icon .. "]  " .. T(tab.Name)
-        btn.TextColor3 = (tab.Name == Runtime.ActiveTab) and Palette.TextPrimary or Palette.TextMuted
-        btn.Font = Enum.Font.GothamMedium
-        btn.TextSize = 12
-        btn.TextXAlignment = Enum.TextXAlignment.Left
-        btn.TextTruncate = Enum.TextTruncate.AtEnd
-        btn.Parent = sidebar
-        corner(btn, 6)
-
-        table.insert(localizedItems, {
-            Obj = btn,
-            Key = tab.Name,
-            Prefix = "   [" .. tab.Icon .. "]  "
-        })
-
-        local ind = Instance.new("Frame")
-        ind.Size = UDim2.new(0, 3, 0, 18)
-        ind.Position = UDim2.new(0, 2, 0.5, -9)
-        ind.BackgroundColor3 = Palette.Accent
-        ind.BorderSizePixel = 0
-        ind.Visible = (tab.Name == Runtime.ActiveTab)
-        ind.Parent = btn
-        corner(ind, 2)
-
-        tabButtons[tab.Name] = { Button = btn, Indicator = ind }
-        btn.MouseButton1Click:Connect(function()
-            Runtime.ActiveTab = tab.Name
-            for name, p in pairs(pages) do p.Visible = (name == tab.Name) end
-            for name, item in pairs(tabButtons) do
-                local on = (name == tab.Name)
-                item.Button.BackgroundColor3 = on and Palette.BgCardHover or Palette.BgSidebar
-                item.Button.TextColor3 = on and Palette.TextPrimary or Palette.TextMuted
-                item.Indicator.Visible = on
+    expCopyBtn.MouseButton1Click:Connect(function()
+        local cur = ExpCodesList[expIdx]
+        pcall(function()
+            if type(setclipboard) == "function" then
+                setclipboard(cur.Code)
+            elseif type(toclipboard) == "function" then
+                toclipboard(cur.Code)
             end
         end)
-    end
+        expCopyBtn.Text = "Copied!"
+        task.delay(1.2, function()
+            if expCopyBtn and expCopyBtn.Parent then
+                expCopyBtn.Text = "Copy Current"
+            end
+        end)
+    end)
 
-    -- 1. Info
-    local pInfo = pages["Tab Info And Status"]
-    addSectionHeader(pInfo, "Player & Live Status")
-    local lblStatus = addInfoCard(pInfo, "Current Action", Runtime.StatusText)
-    local lblTarget = addInfoCard(pInfo, "Current Target", Runtime.CurrentTargetName)
-    local lblSea = addInfoCard(pInfo, "Current Sea", CurrentSea)
-    local lblGrouped = addInfoCard(pInfo, "Nearby Mobs", "0")
-    local lblAttacks = addInfoCard(pInfo, "Damage Ticks", "0")
-    local lblChests = addInfoCard(pInfo, "Chests Collected", "0")
-    local lblUptime = addInfoCard(pInfo, "Session Uptime", "0s")
+    expNextBtn.MouseButton1Click:Connect(function()
+        expIdx = (expIdx % #ExpCodesList) + 1
+        refreshExpCard()
+    end)
 
     -- 2. Farming
     local pFarm = pages["Tab Farming"]
@@ -1825,6 +1938,7 @@ function UI.Build()
     addToggle(pSet, "Pass By Damage", "PassByDamage")
     addDropdown(pSet, "Damage Reach", "DamageReach", { 45, 65, 95, 130 })
     addToggle(pSet, "Auto Damage", "FastAttack")
+    addToggle(pSet, "Auto Skills", "AutoSkills")
     addToggle(pSet, "Auto Buso Haki", "AutoBusoHaki")
     addToggle(pSet, "Auto Ken", "AutoKenHaki")
     addToggle(pSet, "Anti-AFK", "AntiAFK")
@@ -2060,6 +2174,10 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
         end
 
         Engine.StepHakiAndStats()
+        if Settings.AutoRedeemExpCodes and (LastExpRedeemTime == 0 or os.clock() - LastExpRedeemTime >= 1200) then
+            LastExpRedeemTime = os.clock()
+            task.spawn(Engine.RedeemSingleExpCode)
+        end
         Engine.StepFruitActions()
         Engine.StepRaidHelpers()
         Engine.StepEventHelpers()
