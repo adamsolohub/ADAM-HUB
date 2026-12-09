@@ -104,7 +104,6 @@ local Settings = {
     FlyAboveTarget = true,
     PassByDamage = true,
     FastAttack = true,
-    AutoSkills = false,
     DamageReach = 65,
     AttackDelay = 0.08,
     AutoBusoHaki = true,
@@ -196,8 +195,6 @@ local Translations = {
         ["Pass By Damage"] = "Pass-By / Long Reach Damage",
         ["Damage Reach"] = "Reach Distance (Studs)",
         ["Auto Damage"] = "Direct Auto Damage (No Click)",
-        ["Auto Skills"] = "Auto Skills (Z / X / C / V)",
-        ["2x EXP Codes"] = "2x EXP Leveling Codes",
         ["Auto Buso Haki"] = "Auto Buso Haki",
         ["Auto Ken"] = "Auto Ken (Observation)",
         ["Anti-AFK"] = "Anti-AFK Protection",
@@ -309,8 +306,6 @@ local Translations = {
         ["Pass By Damage"] = "دمج عن بعد / بمجرد المرور بجانبه",
         ["Damage Reach"] = "مسافة الدمج (Studs)",
         ["Auto Damage"] = "دمج مباشر تلقائي (بدون لمس الشاشة)",
-        ["Auto Skills"] = "مهارات تلقائية (Z / X / C / V)",
-        ["2x EXP Codes"] = "أكواد تدبيل الخبرة (2x EXP)",
         ["Auto Buso Haki"] = "تفعيل هاكي التصلب تلقائياً",
         ["Auto Ken"] = "تفعيل هاكي التنبؤ تلقائياً",
         ["Anti-AFK"] = "منع الخروج بسبب الخمول",
@@ -654,9 +649,8 @@ function Engine.StopTween()
     end
 end
 
--- Moves reliably toward target: clears seat/velocity states and uses smooth
--- Heartbeat/stepped linear displacement + direct CFrame movement so Auto Farm Level
--- never hangs or freezes on mobile.
+-- Moves reliably toward target: unblocks any sit/anchor/platform states,
+-- runs smooth linear CFrame tween, and steps directly toward target if stalled.
 function Engine.MoveTo(hrp, targetCFrame, allowLowY)
     if not hrp or not hrp.Parent then return end
     local char = hrp.Parent
@@ -669,18 +663,14 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
         end
     end
     hrp.Anchored = false
-    pcall(function()
-        hrp.AssemblyLinearVelocity = Vector3.zero
-        hrp.AssemblyAngularVelocity = Vector3.zero
-    end)
+    pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end)
 
     local pos = targetCFrame.Position
     if not allowLowY and pos.Y < 4 and math.abs(pos.X) < 70000 and math.abs(pos.Z) < 70000 then
         pos = Vector3.new(pos.X, 4, pos.Z)
     end
     local finalCF = CFrame.new(pos)
-    local delta = pos - hrp.Position
-    local dist = delta.Magnitude
+    local dist = (hrp.Position - pos).Magnitude
 
     if dist <= 4 then
         Engine.StopTween()
@@ -690,11 +680,32 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
         return
     end
 
-    local speed = math.clamp(Settings.TweenSpeed or 300, 120, 650)
-    local step = math.min(dist, speed * 0.14)
-    local dir = delta.Unit
-    local nextPos = hrp.Position + dir * step
-    hrp.CFrame = CFrame.new(nextPos, pos)
+    local now = os.clock()
+    if not Runtime.LastMovePos or now - Runtime.LastMoveCheck >= 0.35 then
+        local movedDist = Runtime.LastMovePos and (hrp.Position - Runtime.LastMovePos).Magnitude or 999
+        Runtime.LastMovePos = hrp.Position
+        Runtime.LastMoveCheck = now
+        if movedDist < 3 then
+            Engine.StopTween()
+            local stepDist = math.min(dist, math.max(Settings.TweenSpeed * 0.16, 24))
+            local dir = (pos - hrp.Position).Unit
+            local nextPos = hrp.Position + dir * stepDist
+            hrp.CFrame = CFrame.new(nextPos)
+            return
+        end
+    end
+
+    if ActiveTween and ActiveTweenGoalPos and (ActiveTweenGoalPos - pos).Magnitude <= 4 then
+        return
+    end
+
+    Engine.StopTween()
+    local speed = math.max(Settings.TweenSpeed, 80)
+    local t = math.clamp(dist / speed, 0.04, 45)
+    ActiveTweenGoalPos = pos
+    local tw = TweenService:Create(hrp, TweenInfo.new(t, Enum.EasingStyle.Linear), { CFrame = finalCF })
+    ActiveTween = tw
+    tw:Play()
 end
 
 function Engine.CollectEnemies(originPos, maxDist, filterFn)
@@ -848,39 +859,6 @@ local function GetMobScreenPoint(targetHRP)
     return pt
 end
 
-
-local VirtualInputManager = nil
-pcall(function()
-    VirtualInputManager = game:GetService("VirtualInputManager")
-end)
-
-local LastSkillTick = 0
-local SkillKeys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V }
-local SkillIndex = 1
-
-local function TriggerAutoSkills(targetHRP)
-    if not Settings.AutoSkills then return end
-    if IsInteractingWithUI then return end
-    if not targetHRP or not targetHRP.Parent then return end
-    local now = os.clock()
-    if now - LastSkillTick < 0.45 then return end
-    LastSkillTick = now
-
-    local keyCode = SkillKeys[SkillIndex]
-    SkillIndex = (SkillIndex % #SkillKeys) + 1
-
-    if VirtualInputManager then
-        pcall(function()
-            VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-            task.delay(0.05, function()
-                pcall(function()
-                    VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-                end)
-            end)
-        end)
-    end
-end
-
 local function TriggerMobAutoClicker(targetHRP)
     -- Never interfere when the player is touching/clicking UI or menu controls
     if IsInteractingWithUI then return nil end
@@ -907,7 +885,6 @@ local function TriggerMobAutoClicker(targetHRP)
         end
     end
 
-    TriggerAutoSkills(targetHRP)
     Runtime.AttacksExecuted += 1
     return tool
 end
@@ -990,11 +967,11 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
     local distAbove = (playerHRP.Position - abovePos).Magnitude
 
-    if distAbove > 4.5 then
+    if distAbove > 5 then
         Engine.MoveTo(playerHRP, CFrame.new(abovePos), true)
     else
         Engine.StopTween()
-        playerHRP.CFrame = CFrame.new(abovePos, mobPos)
+        playerHRP.CFrame = CFrame.new(abovePos)
     end
 
     Runtime.Engaged = os.clock()
@@ -1824,60 +1801,6 @@ function UI.Build()
     local lblChests = addInfoCard(pInfo, "Chests Collected", "0")
     local lblUptime = addInfoCard(pInfo, "Session Uptime", "0s")
 
-    addSectionHeader(pInfo, "2x EXP Codes")
-    local ExpCodesList = {
-        { Code = "SUB2GAMERROBOT_EXP1", Info = "30m 2x EXP" },
-        { Code = "EASTEREXP", Info = "20m 2x EXP" },
-        { Code = "Axiore", Info = "20m 2x EXP" },
-        { Code = "StrawHatMaine", Info = "20m 2x EXP" },
-        { Code = "TantaiGaming", Info = "20m 2x EXP" },
-        { Code = "Bluxxy", Info = "20m 2x EXP" },
-        { Code = "Sub2Fer999", Info = "20m 2x EXP" },
-        { Code = "Enyu_is_Pro", Info = "20m 2x EXP" },
-        { Code = "JCWK", Info = "20m 2x EXP" },
-        { Code = "StarcodeHEO", Info = "20m 2x EXP" },
-        { Code = "MagicBUS", Info = "20m 2x EXP" },
-        { Code = "KittGaming", Info = "20m 2x EXP" },
-        { Code = "Sub2CaptainMaui", Info = "20m 2x EXP" },
-        { Code = "Sub2OfficialNoobie", Info = "20m 2x EXP" },
-        { Code = "TheGreatAce", Info = "20m 2x EXP" },
-        { Code = "Sub2NoobMaster123", Info = "20m 2x EXP" },
-        { Code = "Sub2Daigrock", Info = "20m 2x EXP" },
-    }
-    for _, item in ipairs(ExpCodesList) do
-        local cCard = newCard(pInfo, 34)
-        local cLbl = cardLabel(cCard, item.Code .. " (" .. item.Info .. ")", 0.72, -10)
-        cLbl.Position = UDim2.new(0, 10, 0, 0)
-        cLbl.TextSize = 11.5
-
-        local copyBtn = Instance.new("TextButton")
-        copyBtn.Size = UDim2.new(0.24, 0, 0, 22)
-        copyBtn.Position = UDim2.new(0.74, 0, 0.5, -11)
-        copyBtn.BackgroundColor3 = Palette.Accent
-        copyBtn.Text = "Copy"
-        copyBtn.TextColor3 = Palette.TextPrimary
-        copyBtn.Font = Enum.Font.GothamBold
-        copyBtn.TextSize = 11
-        copyBtn.Parent = cCard
-        corner(copyBtn, 5)
-        copyBtn.MouseButton1Click:Connect(function()
-            pcall(function()
-                if type(setclipboard) == "function" then
-                    setclipboard(item.Code)
-                elseif type(toclipboard) == "function" then
-                    toclipboard(item.Code)
-                end
-            end)
-            copyBtn.Text = "Copied!"
-            task.delay(1.2, function()
-                if copyBtn and copyBtn.Parent then
-                    copyBtn.Text = "Copy"
-                end
-            end)
-        end)
-    end
-
-
     -- 2. Farming
     local pFarm = pages["Tab Farming"]
     addDropdown(pFarm, "Select Weapon", "SelectWeapon", { "Melee", "Sword", "Blox Fruit", "Gun" })
@@ -1902,7 +1825,6 @@ function UI.Build()
     addToggle(pSet, "Pass By Damage", "PassByDamage")
     addDropdown(pSet, "Damage Reach", "DamageReach", { 45, 65, 95, 130 })
     addToggle(pSet, "Auto Damage", "FastAttack")
-    addToggle(pSet, "Auto Skills", "AutoSkills")
     addToggle(pSet, "Auto Buso Haki", "AutoBusoHaki")
     addToggle(pSet, "Auto Ken", "AutoKenHaki")
     addToggle(pSet, "Anti-AFK", "AntiAFK")
