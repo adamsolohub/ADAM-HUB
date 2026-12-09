@@ -726,43 +726,12 @@ function Engine.CollectEnemies(originPos, maxDist, filterFn)
 end
 
 -- ============================================================================
--- 4. MOB-FOCUSED AUTO CLICKER / COMBAT (NON-INTRUSIVE)
+-- 4. SMART COMBAT, PASS-BY REACH & QUEST PROGRESS REFRESH
 -- ============================================================================
 local VirtualUserService = nil
 pcall(function()
     VirtualUserService = game:GetService("VirtualUser")
 end)
-
-local IsInteractingWithUI = false
-table.insert(Connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then
-        IsInteractingWithUI = true
-    end
-end))
-table.insert(Connections, UserInputService.InputEnded:Connect(function(input, gameProcessed)
-    if not gameProcessed then
-        IsInteractingWithUI = false
-    end
-end))
-
-local function IsPointerOverAnyUI(pos2D)
-    if not pos2D then return false end
-    local ok, objs = pcall(function()
-        return LocalPlayer:FindFirstChild("PlayerGui")
-            and LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(pos2D.X, pos2D.Y)
-            or {}
-    end)
-    if ok and objs and #objs > 0 then
-        return true
-    end
-    local ok2, objs2 = pcall(function()
-        return CoreGui:GetGuiObjectsAtPosition(pos2D.X, pos2D.Y)
-    end)
-    if ok2 and objs2 and #objs2 > 0 then
-        return true
-    end
-    return false
-end
 
 local function MatchesWeaponCategory(tool, category)
     if not tool or not tool:IsA("Tool") then return false end
@@ -780,7 +749,7 @@ local function MatchesWeaponCategory(tool, category)
         end
     elseif cat == "sword" then
         if tip:find("sword", 1, true) or name:find("sword", 1, true) or name:find("katana", 1, true)
-            or name:find("saber", 1, true) or name:find("cutlass", 1, true) or name:find("dual", 1, true) then
+            or name:find(" saber", 1, true) or name:find("cutlass", 1, true) or name:find("dual", 1, true) then
             return true
         end
     elseif cat == "blox fruit" then
@@ -838,31 +807,21 @@ local function EnsureCombatTool()
 end
 
 local function FireToolRemotes(tool, targetHRP)
-    if not tool or not targetHRP or not targetHRP.Parent then return end
+    if not tool then return end
     for _, child in ipairs(tool:GetDescendants()) do
         if child:IsA("RemoteEvent") then
             pcall(function()
-                child:FireServer(targetHRP.Position)
+                if targetHRP then
+                    child:FireServer(targetHRP.Position)
+                else
+                    child:FireServer()
+                end
             end)
         end
     end
 end
 
-local function GetMobScreenPoint(targetHRP)
-    if not targetHRP or not targetHRP.Parent then return nil end
-    local cam = workspace.CurrentCamera
-    if not cam then return nil end
-    local screenPos, onScreen = cam:WorldToViewportPoint(targetHRP.Position)
-    if not onScreen or screenPos.Z <= 0 then return nil end
-    local pt = Vector2.new(screenPos.X, screenPos.Y)
-    if IsPointerOverAnyUI(pt) then return nil end
-    return pt
-end
-
-local function TriggerMobAutoClicker(targetHRP)
-    -- Never interfere when the player is touching/clicking UI or menu controls
-    if IsInteractingWithUI then return nil end
-
+local function TriggerWeaponStrike(targetHRP)
     local tool = EnsureCombatTool()
     if not tool then return nil end
 
@@ -872,17 +831,18 @@ local function TriggerMobAutoClicker(targetHRP)
         end
     end)
 
-    -- Activate the equipped tool directly on the target mob without screen tap overlays
     pcall(function() tool:Activate() end)
-    if targetHRP and targetHRP.Parent then
-        FireToolRemotes(tool, targetHRP)
-        local mobPt = GetMobScreenPoint(targetHRP)
-        if mobPt and VirtualUserService then
-            pcall(function()
-                local cf = workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new()
-                VirtualUserService:ClickButton1(mobPt, cf)
+    FireToolRemotes(tool, targetHRP)
+
+    if VirtualUserService then
+        pcall(function()
+            VirtualUserService:Button1Down(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
+            task.delay(0.03, function()
+                pcall(function()
+                    VirtualUserService:Button1Up(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
+                end)
             end)
-        end
+        end)
     end
 
     Runtime.AttacksExecuted += 1
@@ -891,27 +851,25 @@ end
 
 function Engine.ApplyDamageToTarget(targetModel, targetHRP)
     if not targetHRP or not targetHRP.Parent then return end
-    TriggerMobAutoClicker(targetHRP)
+    TriggerWeaponStrike(targetHRP)
 end
 
 function Engine.StepPassByDamage(playerHRP, filterFn)
     if not Settings.PassByDamage and not Settings.FastAttack then return end
     if not playerHRP or not playerHRP.Parent then return end
-    if IsInteractingWithUI then return end
 
     local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 25, 130) or 45
     local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
 
     if #nearby > 0 then
         for i = 1, math.min(#nearby, 3) do
-            TriggerMobAutoClicker(nearby[i].HRP)
+            TriggerWeaponStrike(nearby[i].HRP)
         end
         return
     end
 
-    -- Only fire when targeting a mob in range if PassByDamage is on, or when FastAttack is toggled on
     if Settings.FastAttack then
-        TriggerMobAutoClicker(Runtime.CurrentTargetModel and Runtime.CurrentTargetModel:FindFirstChild("HumanoidRootPart") or nil)
+        TriggerWeaponStrike(nil)
     end
 end
 
