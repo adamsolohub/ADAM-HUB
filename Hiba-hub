@@ -617,11 +617,11 @@ end
 local function ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
 	if not char or not hrp or not targetPart or not targetHum or targetHum.Health <= 0 then return end
 	local now = os.clock()
-	if (now - Runtime.LastAttackClock) < Config.AttackCooldown then return end
+	if (now - Runtime.LastAttackClock) < 0.04 then return end
 	Runtime.LastAttackClock = now
 
 	local dist = (targetPart.Position - hrp.Position).Magnitude
-	if dist > Config.AuraRange and not Config.RangedAuraDamage then return end
+	if dist > math.max(Config.AuraRange or 65, 85) and not Config.RangedAuraDamage then return end
 
 	local tool = EquipPreferredTool(char)
 	pcall(function()
@@ -630,16 +630,16 @@ local function ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
 		end
 	end)
 
-	if Config.RangedAuraDamage then
-		ApplyDirectHitDamage(char, hrp, targetPart, targetHum, tool)
-	end
+	ApplyDirectHitDamage(char, hrp, targetPart, targetHum, tool)
 
 	if Config.FastAttack then
 		pcall(function()
 			local center = Camera and Camera.ViewportSize or Vector2.new(800, 450)
-			VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, true, game, 1)
-			task.wait(0.012)
-			VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, false, game, 1)
+			for _ = 1, 2 do
+				VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, true, game, 1)
+				task.wait(0.008)
+				VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, false, game, 1)
+			end
 		end)
 	end
 
@@ -1299,7 +1299,16 @@ task.spawn(function()
 				local mob, targetPart, targetHum = FindBestEnemy(hrp.Position, filterName, bossOnly)
 				if mob and targetPart and targetHum then
 					PullNearbyEnemies(targetPart, filterName)
-					local hoverPos = targetPart.Position + Vector3.new(0, Config.HoverHeight, 0)
+					local safeHeight = math.max(Config.HoverHeight or 16, 15)
+					local hoverPos = targetPart.Position + Vector3.new(0, safeHeight, 0)
+					pcall(function()
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.AssemblyAngularVelocity = Vector3.zero
+						local hum = char:FindFirstChildOfClass("Humanoid")
+						if hum then
+							hum.PlatformStand = true
+						end
+					end)
 					MoveSmoothlyTo(hrp, CFrame.lookAt(hoverPos, targetPart.Position))
 					ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
 					LiveStatusLabel.Text = string.format("LV:%d | %s | HP:%d", level, mob.Name, math.floor(targetHum.Health))
