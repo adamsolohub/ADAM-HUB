@@ -307,11 +307,27 @@ end
 local function GetQuestForLevel(level)
 	local chosen = BloxFruitsQuests[1]
 	for _, entry in ipairs(BloxFruitsQuests) do
-		if level >= entry.MinLevel then
+		if level >= entry.MinLevel and entry.EnemyName ~= "Gorilla King" then
 			chosen = entry
 		end
 	end
 	return chosen
+end
+
+local function IsQuestCompletedInGui()
+	local done = false
+	pcall(function()
+		for _, obj in ipairs(PlayerGui:GetDescendants()) do
+			if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Visible then
+				local txt = tostring(obj.Text or "")
+				if string.find(txt, "8/8") or string.find(txt, "8 / 8") or string.find(txt, "اكتملت المهمة") then
+					done = true
+					break
+				end
+			end
+		end
+	end)
+	return done
 end
 
 local function IsQuestTrackerVisible()
@@ -342,15 +358,21 @@ local function ProcessSmartLevelQuest(hrp, questData)
 	end
 
 	local guiShowing = IsQuestTrackerVisible()
+	local questCompleted = IsQuestCompletedInGui()
 
 	if Runtime.QuestClaimedOnce then
-		local elapsed = os.clock() - Runtime.QuestClaimTimestamp
-		if elapsed > 4 and not guiShowing then
+		if questCompleted then
 			Runtime.QuestClaimedOnce = false
 			Runtime.QuestActive = false
 		else
-			Runtime.QuestActive = true
-			return
+			local elapsed = os.clock() - Runtime.QuestClaimTimestamp
+			if elapsed > 6 and not guiShowing then
+				Runtime.QuestClaimedOnce = false
+				Runtime.QuestActive = false
+			else
+				Runtime.QuestActive = true
+				return
+			end
 		end
 	end
 
@@ -560,6 +582,38 @@ end
 local SkillKeys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V }
 local SkillIndex = 1
 
+local function ApplyDirectHitDamage(char, hrp, targetPart, targetHum, tool)
+	if not targetPart or not targetHum or targetHum.Health <= 0 then return end
+	pcall(function()
+		if sethiddenproperty then
+			sethiddenproperty(LocalPlayer, "SimulationRadius", 2500)
+			sethiddenproperty(LocalPlayer, "MaxSimulationRadius", 2500)
+		end
+	end)
+	pcall(function()
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes") or ReplicatedStorage
+		for _, rem in ipairs(remotes:GetDescendants()) do
+			if rem:IsA("RemoteEvent") then
+				local rn = string.lower(rem.Name)
+				if string.find(rn, "hit") or string.find(rn, "combat") or string.find(rn, "attack") or string.find(rn, "register") then
+					pcall(function()
+						rem:FireServer(targetPart, { targetPart })
+						rem:FireServer({ targetPart })
+						rem:FireServer(targetHum)
+					end)
+				end
+			end
+		end
+	end)
+	pcall(function()
+		if firetouchinterest and hrp then
+			firetouchinterest(hrp, targetPart, 0)
+			task.wait(0.01)
+			firetouchinterest(hrp, targetPart, 1)
+		end
+	end)
+end
+
 local function ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
 	if not char or not hrp or not targetPart or not targetHum or targetHum.Health <= 0 then return end
 	local now = os.clock()
@@ -576,19 +630,15 @@ local function ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
 		end
 	end)
 
-	if Config.RangedAuraDamage and dist <= Config.AuraRange then
-		pcall(function()
-			if sethiddenproperty then
-				sethiddenproperty(LocalPlayer, "SimulationRadius", 1000)
-			end
-		end)
+	if Config.RangedAuraDamage then
+		ApplyDirectHitDamage(char, hrp, targetPart, targetHum, tool)
 	end
 
 	if Config.FastAttack then
 		pcall(function()
 			local center = Camera and Camera.ViewportSize or Vector2.new(800, 450)
 			VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, true, game, 1)
-			task.wait(0.015)
+			task.wait(0.012)
 			VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, false, game, 1)
 		end)
 	end
@@ -603,6 +653,23 @@ local function ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
 			VirtualInputManager:SendKeyEvent(false, key, false, game)
 		end)
 	end
+end
+
+local function FarmChestsStep(hrp)
+	if not Config.AutoChestFarm or not hrp then return end
+	pcall(function()
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") then
+				hrp.CFrame = obj.CFrame + Vector3.new(0, 2.5, 0)
+				if firetouchinterest then
+					firetouchinterest(hrp, obj, 0)
+					task.wait(0.02)
+					firetouchinterest(hrp, obj, 1)
+				end
+				break
+			end
+		end
+	end)
 end
 
 local oldGui = PlayerGui:FindFirstChild("AdamHubBloxFruitsSuite")
@@ -1217,6 +1284,7 @@ task.spawn(function()
 		if char and hrp and hum then
 			UpdateWaterWalk(hrp)
 			CollectDroppedFruits(hrp)
+			FarmChestsStep(hrp)
 			RefreshESP()
 
 			if Config.AutoFarmLevel or Config.AutoFarmNearest or Config.AutoFarmBoss then
