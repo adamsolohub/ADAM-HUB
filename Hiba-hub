@@ -1,5 +1,5 @@
 -- ============================================================================
--- HIBA HUB : BLOX FRUITS  (REBUILT AUTO LEVEL & NEAREST + INTEGRATED AUTO CLICK)
+-- HIBA HUB : BLOX FRUITS  |  PRO v2.2 (REBUILT QUEST, FARM & AUTO CLICK)
 -- ============================================================================
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -90,14 +90,14 @@ local Settings = {
     PassByDamage = true,
     FastAttack = true,
     StealthAutoClick = true,
-    RespectManualTouch = true,
+    RespectManualTouch = false,
     AutoSkills = false,
     AutoRedeemExpCodes = false,
-    DamageReach = 85,
-    AttackDelay = 0.045,
+    DamageReach = 95,
+    AttackDelay = 0.04,
     AutoBusoHaki = true,
     AutoKenHaki = false,
-    HoverHeight = 9,
+    HoverHeight = 8,
     TweenSpeed = 420,
     AntiAFK = true,
     SafeMode = true,
@@ -146,7 +146,7 @@ local Settings = {
 
 local Translations = {
     EN = {
-        ["Title"] = "HIBA HUB : BLOX FRUITS  |  PRO v2.1",
+        ["Title"] = "HIBA HUB : BLOX FRUITS  |  PRO v2.2",
         ["Tab Info And Status"] = "Info & Status",
         ["Tab Farming"] = "Farming",
         ["Tab Setting"] = "Setting",
@@ -170,7 +170,7 @@ local Translations = {
         ["Select Weapon"] = "Select Weapon",
         ["UI Scale"] = "UI Scale",
         ["Farming"] = "Farming",
-        ["Auto Farm Level"] = "Auto Farm Level (Smart Quest + Auto Click)",
+        ["Auto Farm Level"] = "Auto Farm Level (Quest + Auto Click)",
         ["Auto Farm Nearest"] = "Auto Farm Nearest (Lock + Auto Click)",
         ["Auto Factory Raid"] = "Auto Factory Raid",
         ["Auto Pirate Raid"] = "Auto Pirate Raid",
@@ -179,13 +179,13 @@ local Translations = {
         ["Auto Farm Chest"] = "Auto Farm Chest",
         ["Auto Chest Bypass"] = "Auto Chest Bypass (Instant)",
         ["Stop Items"] = "Stop Items (Pause Pickups)",
-        ["Combat Settings"] = "Combat & Stealth Auto Click",
+        ["Combat Settings"] = "Combat & Auto Click",
         ["Fly Above Target"] = "Fly Above Target",
         ["Pass By Damage"] = "Pass-By / Long Reach Damage",
         ["Damage Reach"] = "Reach Distance (Studs)",
         ["Auto Damage"] = "Fast Attack Engine",
-        ["Stealth Auto Click"] = "Stealth Auto Click (Zero Touch Block)",
-        ["Respect Manual Touch"] = "Yield to Finger Touch & Camera",
+        ["Stealth Auto Click"] = "Integrated Auto Click",
+        ["Respect Manual Touch"] = "Yield to Finger Touch",
         ["Auto Skills"] = "Auto Skills (Z / X / C / V)",
         ["2x EXP Codes"] = "Auto 2x EXP Codes",
         ["Auto Redeem 2x EXP"] = "Auto Redeem 1 Code Every 20m",
@@ -214,7 +214,7 @@ local Translations = {
         ["Auto Cake Prince"] = "Auto Cake Prince",
         ["Auto Dough King"] = "Auto Dough King",
         ["Auto Mastery Farm"] = "Auto Mastery Farm",
-        ["Quest Note"] = "Fetches quests reliably, locks onto quest mobs, and runs touch-safe auto click.",
+        ["Quest Note"] = "Tracks quest progress, re-accepts quests automatically, and hits mobs cleanly.",
         ["Sea Events"] = "Sea Events",
         ["Auto Sea Events"] = "Auto Sea Events",
         ["Auto Terror Shark"] = "Auto Terror Shark",
@@ -266,7 +266,7 @@ local Translations = {
         ["Teleport Note"] = "Smoothly flies to the chosen island in your current sea.",
     },
     AR = {
-        ["Title"] = "HIBA HUB : بلوكس فروت  |  PRO v2.1",
+        ["Title"] = "HIBA HUB : بلوكس فروت  |  PRO v2.2",
         ["Tab Info And Status"] = "المعلومات والحالة",
         ["Tab Farming"] = "الفارم",
         ["Tab Setting"] = "الإعدادات",
@@ -290,7 +290,7 @@ local Translations = {
         ["Select Weapon"] = "اختيار السلاح",
         ["UI Scale"] = "حجم الواجهة",
         ["Farming"] = "الفارم التلقائي",
-        ["Auto Farm Level"] = "فارم تلقائي حسب اللفل (معدل + أوتو كليك)",
+        ["Auto Farm Level"] = "فارم تلقائي حسب الليفل (معدل + أوتو كليك)",
         ["Auto Farm Nearest"] = "فارم أقرب وحش (معدل + أوتو كليك)",
         ["Auto Factory Raid"] = "ريد المصنع",
         ["Auto Pirate Raid"] = "غارة القراصنة",
@@ -299,13 +299,13 @@ local Translations = {
         ["Auto Farm Chest"] = "جمع الصناديق تلقائياً",
         ["Auto Chest Bypass"] = "انتقال سريع للصناديق",
         ["Stop Items"] = "إيقاف التقاط الأدوات مؤقتاً",
-        ["Combat Settings"] = "القتال والأوتو كليك الخفي",
+        ["Combat Settings"] = "القتال والأوتو كليك",
         ["Fly Above Target"] = "التحليق فوق الهدف",
         ["Pass By Damage"] = "دمج عن بعد / بمجرد المرور",
         ["Damage Reach"] = "مسافة الدمج (Studs)",
         ["Auto Damage"] = "ضرب سريع تلقائي (Fast Attack)",
-        ["Stealth Auto Click"] = "أوتو كليك خفي (بدون تعطيل اللمس)",
-        ["Respect Manual Touch"] = "احترام لمس الصبع والكاميرا",
+        ["Stealth Auto Click"] = "أوتو كليك مدمج تلقائي",
+        ["Respect Manual Touch"] = "إيقاف الكليك أثناء لمس الشاشة",
         ["Auto Skills"] = "مهارات تلقائية (Z / X / C / V)",
         ["2x EXP Codes"] = "تفعيل أكواد الخبرة تلقائياً",
         ["Auto Redeem 2x EXP"] = "تفعيل كود واحد تلقائياً كل 20 دقيقة",
@@ -328,13 +328,13 @@ local Translations = {
         ["Auto Sell Fish"] = "بيع السمك تلقائياً",
         ["Fishing Note"] = "نسخة تجريبية: أوامر الصيد غير مربوطة بعد.",
         ["Quests & Bosses"] = "المهام والزعماء",
-        ["Auto Accept Quest"] = "أخذ المهمة تلقائياً (سريع)",
+        ["Auto Accept Quest"] = "أخذ المهمة وإعادتها تلقائياً",
         ["Auto Farm Bosses"] = "قتل الزعماء",
         ["Auto Elite Hunter"] = "صائد النخبة (Elite)",
         ["Auto Cake Prince"] = "أمير الكعك (Cake Prince)",
         ["Auto Dough King"] = "ملك العجين (Dough King)",
         ["Auto Mastery Farm"] = "فارم الماستري",
-        ["Quest Note"] = "يتحقق من اسم المهمة بدقة ويقتل وحوشها مع أوتو كليك خفي.",
+        ["Quest Note"] = "يتابع عداد المهمة ويعيد أخذها ويضرب الأعداء بشكل مستمر.",
         ["Sea Events"] = "أحداث البحر",
         ["Auto Sea Events"] = "أحداث البحر تلقائياً",
         ["Auto Terror Shark"] = "قرش الرعب (Terror Shark)",
@@ -410,6 +410,7 @@ local Runtime = {
     TeleportName = nil,
     QuestFailCount = 0,
     LastQuestPosition = nil,
+    LastCompletedQuestKey = nil,
 }
 
 -- ============================================================================
@@ -552,7 +553,7 @@ local LevelQuests = {
 }
 
 -- ============================================================================
--- 3. ENGINE & FAST MOVEMENT
+-- 3. ENGINE & MOVEMENT
 -- ============================================================================
 local Engine = {}
 
@@ -569,12 +570,12 @@ end))
 
 local function IsPlayerTouchingNow()
     if not Settings.RespectManualTouch then return false end
-    return (os.clock() - LastTouchInputTime) < 0.16
+    return (os.clock() - LastTouchInputTime) < 0.12
 end
 
 local function ScanRemotes()
     local now = os.clock()
-    if now - LastRemoteScan < 3 and CommF then return end
+    if now - LastRemoteScan < 2.5 and CommF then return end
     LastRemoteScan = now
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     if remotes then
@@ -609,6 +610,14 @@ function Engine.CommFAsync(...)
     task.spawn(function()
         Engine.InvokeCommF(table.unpack(args, 1, args.n))
     end)
+end
+
+local function CleanEnemyDisplayName(name)
+    local s = tostring(name or "")
+    s = s:gsub("^%[%d+%]%s*", "")
+    s = s:gsub("%s*Lv%.?%s*%d+.*$", "")
+    s = s:match("^%s*(.-)%s*$") or s
+    return s
 end
 
 function Engine.GetCharParts(model)
@@ -652,32 +661,47 @@ function Engine.GetQuestUIState()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     local main = pg and pg:FindFirstChild("Main")
     local qf = main and main:FindFirstChild("Quest")
-    if not qf or not qf.Visible then
+    if not qf then
         return { Active = false, Title = "", Cur = nil, Req = nil }
     end
+
+    local isVisible = qf.Visible
+    if not isVisible then
+        for _, anc in ipairs({ qf.Parent, qf.Parent and qf.Parent.Parent }) do
+            if anc and anc:IsA("GuiObject") and not anc.Visible then
+                return { Active = false, Title = "", Cur = nil, Req = nil }
+            end
+        end
+    end
+
     local titleText = ""
     local curKills, reqKills = nil, nil
     for _, d in ipairs(qf:GetDescendants()) do
-        if d:IsA("TextLabel") and type(d.Text) == "string" and #d.Text > 0 then
+        if d:IsA("TextLabel") and d.Visible and type(d.Text) == "string" and #d.Text > 0 then
             local c, r = d.Text:match("%((%d+)%s*/%s*(%d+)%)")
+                or d.Text:match("(%d+)%s*/%s*(%d+)")
             if c and r then
+                isVisible = true
                 curKills, reqKills = tonumber(c), tonumber(r)
             elseif #d.Text > #titleText then
                 titleText = d.Text
             end
         end
     end
+    if not isVisible then
+        return { Active = false, Title = "", Cur = nil, Req = nil }
+    end
     return { Active = true, Title = titleText, Cur = curKills, Req = reqKills }
 end
 
 function Engine.FindMobSpawn(mobName, fromPos)
+    local key = tostring(mobName or ""):lower()
     local origin = workspace:FindFirstChild("_WorldOrigin")
     local spawns = origin and origin:FindFirstChild("EnemySpawns")
     if spawns then
-        local key = mobName:lower()
         local best, bestD = nil, math.huge
         for _, s in ipairs(spawns:GetChildren()) do
-            if s:IsA("PVInstance") and s.Name:lower():find(key, 1, true) then
+            if s:IsA("PVInstance") and CleanEnemyDisplayName(s.Name):lower():find(key, 1, true) then
                 local p = s:GetPivot().Position
                 local d = (p - fromPos).Magnitude
                 if d < bestD then best, bestD = p, d end
@@ -687,9 +711,8 @@ function Engine.FindMobSpawn(mobName, fromPos)
     end
     local enemies = workspace:FindFirstChild("Enemies")
     if enemies then
-        local key = mobName:lower()
         for _, mob in ipairs(enemies:GetChildren()) do
-            if mob.Name:lower():find(key, 1, true) then
+            if CleanEnemyDisplayName(mob.Name):lower():find(key, 1, true) then
                 local _, hrp = Engine.GetCharParts(mob)
                 if hrp then return hrp.Position end
             end
@@ -723,13 +746,13 @@ function Engine.MoveTo(hrp, targetCFrame, allowLowY)
     local delta = pos - hrp.Position
     local dist = delta.Magnitude
 
-    if dist <= 6 then
+    if dist <= 5.5 then
         hrp.CFrame = finalCF
         return
     end
 
     local speed = math.clamp(Settings.TweenSpeed or 420, 180, 900)
-    local step = math.min(dist, speed * 0.16)
+    local step = math.min(dist, speed * 0.12)
     local dir = delta.Unit
     local nextPos = hrp.Position + dir * step
     hrp.CFrame = CFrame.new(nextPos, pos)
@@ -753,11 +776,15 @@ function Engine.CollectEnemies(originPos, maxDist, filterFn)
 end
 
 -- ============================================================================
--- 4. REBUILT AUTO CLICK + AUTO FARM LEVEL + AUTO FARM NEAREST
+-- 4. AUTO CLICK + AUTO FARM LEVEL + AUTO FARM NEAREST
 -- ============================================================================
 local VirtualInputManager = nil
 pcall(function()
     VirtualInputManager = game:GetService("VirtualInputManager")
+end)
+local VirtualUser = nil
+pcall(function()
+    VirtualUser = game:GetService("VirtualUser")
 end)
 
 local function MatchesWeaponCategory(tool, category)
@@ -855,34 +882,53 @@ local function TriggerAutoSkills(targetHRP)
     end
 end
 
--- Integrated Touch-Safe Auto Click: triggers weapon activation + tool remotes cleanly
--- without stealing finger taps or camera gestures.
+local function FireCombatRemotes(targetHRP)
+    if not targetHRP or not targetHRP.Parent then return end
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    if remotes then
+        for _, obj in ipairs(remotes:GetChildren()) do
+            local low = obj.Name:lower()
+            if obj:IsA("RemoteEvent") and (low:find("combat", 1, true) or low:find("attack", 1, true) or low:find("hit", 1, true)) then
+                pcall(function() obj:FireServer(targetHRP.Position) end)
+            end
+        end
+    end
+end
+
 function Engine.TriggerIntegratedAutoClick(targetHRP, forceBypassTouch)
     if not Settings.StealthAutoClick and not Settings.FastAttack then return end
     if not forceBypassTouch and IsPlayerTouchingNow() then return end
 
     local now = os.clock()
-    if now - LastClickTime < math.max(Settings.AttackDelay or 0.045, 0.025) then return end
+    if now - LastClickTime < math.max(Settings.AttackDelay or 0.04, 0.025) then return end
     LastClickTime = now
 
     local tool = EnsureCombatTool()
-    if not tool then return end
+    if tool then
+        pcall(function()
+            if tool:GetAttribute("Cooldown") then
+                tool:SetAttribute("Cooldown", 0)
+            end
+            tool:Activate()
+        end)
 
-    pcall(function()
-        if tool:GetAttribute("Cooldown") then
-            tool:SetAttribute("Cooldown", 0)
-        end
-        tool:Activate()
-    end)
-
-    if targetHRP and targetHRP.Parent then
-        for _, child in ipairs(tool:GetDescendants()) do
-            if child:IsA("RemoteEvent") then
-                pcall(function() child:FireServer(targetHRP.Position) end)
+        if targetHRP and targetHRP.Parent then
+            for _, child in ipairs(tool:GetDescendants()) do
+                if child:IsA("RemoteEvent") then
+                    pcall(function() child:FireServer(targetHRP.Position) end)
+                end
             end
         end
     end
 
+    if VirtualUser then
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton1(Vector2.new())
+        end)
+    end
+
+    FireCombatRemotes(targetHRP)
     TriggerAutoSkills(targetHRP)
     Runtime.AttacksExecuted += 1
 end
@@ -891,7 +937,7 @@ function Engine.StepPassByDamage(playerHRP, filterFn)
     if not Settings.PassByDamage and not Settings.FastAttack and not Settings.StealthAutoClick then return end
     if not playerHRP or not playerHRP.Parent or IsPlayerTouchingNow() then return end
 
-    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 85, 30, 160) or 60
+    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 95, 30, 180) or 65
     local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
     if #nearby > 0 then
         Engine.TriggerIntegratedAutoClick(nearby[1].HRP, false)
@@ -906,11 +952,35 @@ function Engine.StepPassByDamage(playerHRP, filterFn)
     end
 end
 
--- Rebuilt Combat Group / Lock-on Processor (used by Nearest, Bosses, Raids, and Level)
+local function HoverAboveAndAttack(playerHRP, targetHRP, enemiesList, statusPrefix)
+    local mobPos = targetHRP.Position
+    local hoverY = math.clamp(Settings.HoverHeight or 8, 5, 14)
+    local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
+    local distAbove = (playerHRP.Position - abovePos).Magnitude
+
+    if distAbove > 4.0 then
+        Engine.MoveTo(playerHRP, CFrame.new(abovePos), true)
+    else
+        playerHRP.CFrame = CFrame.new(abovePos, mobPos)
+    end
+
+    Runtime.Engaged = os.clock()
+    Engine.TriggerIntegratedAutoClick(targetHRP, false)
+    if Settings.PassByDamage and enemiesList and #enemiesList > 1 then
+        local second = enemiesList[2]
+        if second and second.HRP and second.Distance <= math.clamp(Settings.DamageReach or 95, 30, 180) then
+            Engine.TriggerIntegratedAutoClick(second.HRP, false)
+        end
+    end
+    if statusPrefix then
+        Runtime.StatusText = statusPrefix
+    end
+end
+
 function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
-    local radius = 750
+    local radius = 850
     if modeKind == "AutoRaid" or modeKind == "PirateRaid" or modeKind == "SeaEvent" then
-        radius = 950
+        radius = 1000
     end
 
     local enemies = Engine.CollectEnemies(playerHRP.Position, radius, filterFn)
@@ -922,7 +992,6 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
         return false
     end
 
-    -- Keep locked on current target until dead or out of radius
     local primary = nil
     if Runtime.CurrentTargetModel and Runtime.CurrentTargetModel.Parent then
         local m, hrp, hum = Engine.GetCharParts(Runtime.CurrentTargetModel)
@@ -939,37 +1008,14 @@ function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
     end
 
     Runtime.EnemiesGrouped = #enemies
-    Runtime.CurrentTargetName = primary.Model.Name
-    Runtime.StatusText = statusLabel .. " -> " .. primary.Model.Name
-
-    local mobPos = primary.HRP.Position
-    local hoverY = math.clamp(Settings.HoverHeight or 9, 6, 15)
-    local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
-    local distAbove = (playerHRP.Position - abovePos).Magnitude
-
-    if distAbove > 4.5 then
-        Engine.MoveTo(playerHRP, CFrame.new(abovePos), true)
-    else
-        playerHRP.CFrame = CFrame.new(abovePos, mobPos)
-    end
-
-    -- Integrated Auto Click directly inside the combat step
-    Runtime.Engaged = os.clock()
-    Engine.TriggerIntegratedAutoClick(primary.HRP, false)
-    if Settings.PassByDamage and #enemies > 1 then
-        local second = enemies[2]
-        if second and second.Distance <= math.clamp(Settings.DamageReach or 85, 30, 160) then
-            Engine.TriggerIntegratedAutoClick(second.HRP, false)
-        end
-    end
-
+    Runtime.CurrentTargetName = CleanEnemyDisplayName(primary.Model.Name)
+    HoverAboveAndAttack(playerHRP, primary.HRP, enemies, statusLabel .. " -> " .. Runtime.CurrentTargetName)
     return true
 end
 
--- Rebuilt Auto Farm Nearest (Dedicated, clean nearest-enemy hunter with integrated Auto Click)
 function Engine.StepAutoNearest(hrp)
-    local enemies = Engine.CollectEnemies(hrp.Position, 900, function(m)
-        local n = m.Name:lower()
+    local enemies = Engine.CollectEnemies(hrp.Position, 950, function(m)
+        local n = CleanEnemyDisplayName(m.Name):lower()
         return not n:find("civilian", 1, true)
     end)
 
@@ -986,7 +1032,7 @@ function Engine.StepAutoNearest(hrp)
         local m, mHrp, mHum = Engine.GetCharParts(Runtime.CurrentTargetModel)
         if m then
             local d = (mHrp.Position - hrp.Position).Magnitude
-            if d <= 900 then
+            if d <= 950 then
                 target = { Model = m, HRP = mHrp, Humanoid = mHum, Distance = d }
             end
         end
@@ -996,28 +1042,18 @@ function Engine.StepAutoNearest(hrp)
         Runtime.CurrentTargetModel = target.Model
     end
 
+    local cleanName = CleanEnemyDisplayName(target.Model.Name)
     Runtime.EnemiesGrouped = #enemies
-    Runtime.CurrentTargetName = target.Model.Name
-    Runtime.StatusText = "Nearest: " .. target.Model.Name .. " [" .. math.floor(target.Distance) .. "m]"
-
-    local mobPos = target.HRP.Position
-    local hoverY = math.clamp(Settings.HoverHeight or 9, 6, 15)
-    local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
-    local distAbove = (hrp.Position - abovePos).Magnitude
-
-    if distAbove > 4.5 then
-        Engine.MoveTo(hrp, CFrame.new(abovePos), true)
-    else
-        hrp.CFrame = CFrame.new(abovePos, mobPos)
-    end
-
-    -- Fire integrated touch-safe Auto Click on target
-    Runtime.Engaged = os.clock()
-    Engine.TriggerIntegratedAutoClick(target.HRP, false)
+    Runtime.CurrentTargetName = cleanName
+    HoverAboveAndAttack(
+        hrp,
+        target.HRP,
+        enemies,
+        "Nearest: " .. cleanName .. " [" .. math.floor(target.Distance) .. "m]"
+    )
     return true
 end
 
--- Rebuilt Auto Farm Level (Validates quest match, abandons stale quests, hunts spawns, integrated Auto Click)
 function Engine.StepAutoLevel(hrp)
     local lvl = Engine.GetPlayerLevel()
     local q = Engine.GetQuestForLevel(lvl)
@@ -1027,13 +1063,18 @@ function Engine.StepAutoLevel(hrp)
     end
 
     local qState = Engine.GetQuestUIState()
-    local questMatchesMob = qState.Active and qState.Title:lower():find(q.Mob:lower(), 1, true) ~= nil
+    local mobKey = q.Mob:lower()
+    local cleanMobKey = CleanEnemyDisplayName(q.Mob):lower()
+
+    local questMatchesMob = qState.Active and (
+        qState.Title:lower():find(mobKey, 1, true) ~= nil
+        or qState.Title:lower():find(cleanMobKey, 1, true) ~= nil
+    )
     local questCompleted = qState.Active and qState.Cur ~= nil and qState.Req ~= nil and qState.Cur >= qState.Req
 
-    -- If another outdated quest is active or current quest is finished, reset target
     if qState.Active and (not questMatchesMob or questCompleted) then
         Runtime.CurrentTargetModel = nil
-        if not questMatchesMob and os.clock() - LastQuestCall > 1.0 then
+        if not questMatchesMob and os.clock() - LastQuestCall > 0.8 then
             LastQuestCall = os.clock()
             Engine.CommFAsync("AbandonQuest")
             Runtime.StatusText = "Resetting old quest..."
@@ -1041,17 +1082,17 @@ function Engine.StepAutoLevel(hrp)
         end
     end
 
-    -- Step 1: Accept Quest if needed
+    -- Step 1: Accept Quest if not active or already completed
     if Settings.AutoQuest and (not qState.Active or questCompleted) then
         local npcPos = q.NpcPos.Position
         local dist = (hrp.Position - npcPos).Magnitude
-        Runtime.CurrentTargetName = q.QuestName
-        if dist > 11 then
-            Runtime.StatusText = "Flying to Quest NPC: " .. q.QuestName
-            Engine.MoveTo(hrp, q.NpcPos + Vector3.new(0, 3.5, 0), true)
+        Runtime.CurrentTargetName = q.Mob
+        if dist > 10 then
+            Runtime.StatusText = "Flying to Quest NPC (" .. q.QuestName .. ")"
+            Engine.MoveTo(hrp, q.NpcPos + Vector3.new(0, 3.0, 0), true)
         else
             Runtime.StatusText = "Accepting Quest: " .. q.QuestName
-            if os.clock() - LastQuestCall > 0.65 then
+            if os.clock() - LastQuestCall > 0.45 then
                 LastQuestCall = os.clock()
                 Engine.CommFAsync("StartQuest", q.QuestName, q.QuestLevel)
             end
@@ -1059,13 +1100,13 @@ function Engine.StepAutoLevel(hrp)
         return true
     end
 
-    -- Step 2: Locate matching quest mobs
-    local mobKey = q.Mob:lower()
+    -- Step 2: Locate matching quest mobs (including prefixed level names like "[14] ...")
     local function mobFilter(m)
-        return m.Name:lower():find(mobKey, 1, true) ~= nil
+        local n = CleanEnemyDisplayName(m.Name):lower()
+        return n:find(mobKey, 1, true) ~= nil or n:find(cleanMobKey, 1, true) ~= nil
     end
 
-    local enemies = Engine.CollectEnemies(hrp.Position, 850, mobFilter)
+    local enemies = Engine.CollectEnemies(hrp.Position, 950, mobFilter)
     if #enemies == 0 then
         Runtime.CurrentTargetModel = nil
         Runtime.EnemiesGrouped = 0
@@ -1074,11 +1115,11 @@ function Engine.StepAutoLevel(hrp)
             or q.NpcPos.Position
         Runtime.CurrentTargetName = q.Mob
         Runtime.StatusText = "Moving to " .. q.Mob .. " Spawn [Lv." .. lvl .. "]"
-        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight or 9, 9), 0)), true)
+        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight or 8, 8), 0)), true)
         return true
     end
 
-    -- Step 3: Lock onto mob, hover above, and run integrated Auto Click
+    -- Step 3: Lock onto mob, hover above, and fire integrated Auto Click
     local primary = nil
     if Runtime.CurrentTargetModel and Runtime.CurrentTargetModel.Parent then
         local m, mHrp, mHum = Engine.GetCharParts(Runtime.CurrentTargetModel)
@@ -1091,32 +1132,16 @@ function Engine.StepAutoLevel(hrp)
         Runtime.CurrentTargetModel = primary.Model
     end
 
+    local cleanTargetName = CleanEnemyDisplayName(primary.Model.Name)
     local progTag = (qState.Cur and qState.Req) and (" [" .. qState.Cur .. "/" .. qState.Req .. "]") or ""
     Runtime.EnemiesGrouped = #enemies
-    Runtime.CurrentTargetName = primary.Model.Name
-    Runtime.StatusText = "Auto Level [Lv." .. lvl .. "]" .. progTag .. " -> " .. primary.Model.Name
-
-    local mobPos = primary.HRP.Position
-    local hoverY = math.clamp(Settings.HoverHeight or 9, 6, 15)
-    local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
-    local distAbove = (hrp.Position - abovePos).Magnitude
-
-    if distAbove > 4.5 then
-        Engine.MoveTo(hrp, CFrame.new(abovePos), true)
-    else
-        hrp.CFrame = CFrame.new(abovePos, mobPos)
-    end
-
-    -- Integrated Auto Click directly inside Auto Level
-    Runtime.Engaged = os.clock()
-    Engine.TriggerIntegratedAutoClick(primary.HRP, false)
-    if Settings.PassByDamage and #enemies > 1 then
-        local second = enemies[2]
-        if second and second.Distance <= math.clamp(Settings.DamageReach or 85, 30, 160) then
-            Engine.TriggerIntegratedAutoClick(second.HRP, false)
-        end
-    end
-
+    Runtime.CurrentTargetName = cleanTargetName
+    HoverAboveAndAttack(
+        hrp,
+        primary.HRP,
+        enemies,
+        "Auto Level [Lv." .. lvl .. "]" .. progTag .. " -> " .. cleanTargetName
+    )
     return true
 end
 
@@ -1207,7 +1232,6 @@ local function IsIgnoredStatueOrProp(obj)
         end
         cur = cur.Parent
     end
-    -- Statues in Blox Fruits are typically anchored decorative models without a Handle or Tool
     if obj:IsA("Model") and not obj:FindFirstChild("Handle", true) then
         local hasPromptOrClick = obj:FindFirstChildWhichIsA("ProximityPrompt", true) or obj:FindFirstChildWhichIsA("ClickDetector", true)
         if hasPromptOrClick then
@@ -1234,8 +1258,6 @@ function Engine.FindDroppedFruits()
         local nameLower = tostring(obj.Name or ""):lower()
         local nameHasFruit = nameLower:find("fruit", 1, true) ~= nil
 
-        -- Real dropped fruits in Blox Fruits are Tools or models/parts with a Handle / fruit markers,
-        -- never statues or scenery props.
         if not (hasExplicitFruitMarker or (nameHasFruit and (isTool or hasHandle))) then
             return
         end
@@ -1492,7 +1514,7 @@ function Engine.UpdateESP()
         if enemies then
             for _, mob in ipairs(enemies:GetChildren()) do
                 local head = mob:FindFirstChild("Head")
-                if head then tag(head, mob.Name, Color3.fromRGB(255, 185, 85)) end
+                if head then tag(head, CleanEnemyDisplayName(mob.Name), Color3.fromRGB(255, 185, 85)) end
             end
         end
     end
@@ -2021,7 +2043,7 @@ function UI.Build()
     addSectionHeader(pSet, "Combat Settings")
     addToggle(pSet, "Fly Above Target", "FlyAboveTarget")
     addToggle(pSet, "Pass By Damage", "PassByDamage")
-    addDropdown(pSet, "Damage Reach", "DamageReach", { 55, 85, 115, 150 })
+    addDropdown(pSet, "Damage Reach", "DamageReach", { 55, 95, 125, 160 })
     addToggle(pSet, "Auto Damage", "FastAttack")
     addToggle(pSet, "Stealth Auto Click", "StealthAutoClick")
     addToggle(pSet, "Respect Manual Touch", "RespectManualTouch")
@@ -2034,7 +2056,7 @@ function UI.Build()
     addDropdown(pSet, "Retreat HP %", "RetreatPercent", { 20, 30, 45 })
     addDropdown(pSet, "Resume HP %", "ResumePercent", { 65, 75, 90 })
     addSectionHeader(pSet, "Movement")
-    addDropdown(pSet, "Hover Height", "HoverHeight", { 7, 9, 12, 16 })
+    addDropdown(pSet, "Hover Height", "HoverHeight", { 6, 8, 11, 14 })
     addDropdown(pSet, "Tween Speed", "TweenSpeed", { 300, 420, 560, 720 })
     addSectionHeader(pSet, "Server Actions")
     addButton(pSet, "Rejoin Server", Engine.RejoinServer)
@@ -2218,7 +2240,7 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             end
         end
 
-        if scanAcc < 0.045 then return end
+        if scanAcc < 0.04 then return end
         scanAcc = 0
 
         local char, hrp, hum = Engine.GetLocalParts()
@@ -2263,7 +2285,7 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             Engine.StepTeleport(hrp)
         elseif Settings.AutoRaid then
             Engine.ProcessCombatGroup(hrp, function(m)
-                return not m.Name:lower():find("civilian", 1, true)
+                return not CleanEnemyDisplayName(m.Name):lower():find("civilian", 1, true)
             end, "Auto Raid (" .. Settings.SelectedRaidChip .. ")", "AutoRaid")
         elseif Settings.AutoFarmLevel then
             Engine.StepAutoLevel(hrp)
@@ -2278,37 +2300,37 @@ table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
             Engine.StepAutoNearest(hrp)
         elseif Settings.AutoEliteHunter then
             Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
+                local n = CleanEnemyDisplayName(m.Name):lower()
                 return n:find("deandre", 1, true) or n:find("urban", 1, true) or n:find("diablo", 1, true)
             end, "Auto Elite Hunter", "Boss")
         elseif Settings.AutoCakePrince or Settings.AutoDoughKing then
             Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
+                local n = CleanEnemyDisplayName(m.Name):lower()
                 return n:find("cake", 1, true) or n:find("dough", 1, true) or n:find("cookie", 1, true)
             end, "Auto Cake/Dough Boss", "Boss")
         elseif Settings.AutoSeaEvents or Settings.AutoSeaBeast or Settings.AutoTerrorShark then
             Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
+                local n = CleanEnemyDisplayName(m.Name):lower()
                 return n:find("terror", 1, true) or n:find("shark", 1, true)
                     or n:find("sea beast", 1, true) or n:find("piranha", 1, true)
             end, "Auto Sea Event", "SeaEvent")
         elseif Settings.AutoShipRaid then
             Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
+                local n = CleanEnemyDisplayName(m.Name):lower()
                 return n:find("ship", 1, true) ~= nil or n:find("crew", 1, true) ~= nil or n:find("pirate", 1, true) ~= nil
             end, "Auto Ship Raid", "SeaEvent")
         elseif Settings.AutoFactoryRaid then
             Engine.ProcessCombatGroup(hrp, function(m)
-                return m.Name:lower():find("core", 1, true) ~= nil
+                return CleanEnemyDisplayName(m.Name):lower():find("core", 1, true) ~= nil
             end, "Auto Factory Raid", "Factory")
         elseif Settings.AutoPirateRaid then
             Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
+                local n = CleanEnemyDisplayName(m.Name):lower()
                 return n:find("pirate", 1, true) ~= nil or n:find("raider", 1, true) ~= nil
             end, "Auto Pirate Raid", "PirateRaid")
         elseif Settings.AutoFarmEctoplasm then
             Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
+                local n = CleanEnemyDisplayName(m.Name):lower()
                 return n:find("ship", 1, true) ~= nil or n:find("crew", 1, true) ~= nil or n:find("ghost", 1, true) ~= nil
             end, "Auto Farm Ectoplasm", "Ectoplasm")
         elseif Settings.AutoFarmChest and not Settings.StopItems then
