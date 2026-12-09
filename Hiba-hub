@@ -1,2024 +1,1500 @@
--- ============================================================================
--- BFC HUB : BLOX FRUITS  (v6-v9 FULL FIXED)
--- Improvements:
---   * Pass-by / wide-reach damage: hits mobs automatically within range even
---     when passing by or hovering above, with configurable reach & rate.
---   * Reliable movement to mob: uses smooth linear CFrame interpolation +
---     stamina/velocity clearance + instant fallback step if tween is blocked
---     or stalled, so the player always travels to the target instead of
---     standing still.
---   * Direct weapon activation + combat remote firing without screen auto-clicker.
--- ============================================================================
+--[[
+    ADAM HUB - BLOX FRUITS COMPLETE SUITE (SEA 1 / SEA 2 / SEA 3)
+    Built for Adam: clean dark sidebar + panel layout, mobile floating toggle button,
+    smart level quest logic (claim once & wait until quest disappears/resets),
+    ranged/fast damage without manual screen clicks, water walk, and Blox Fruits data.
+]]
 
-if not game:IsLoaded() then game.Loaded:Wait() end
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local CoreGui = game:GetService("CoreGui")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local TeleportService = game:GetService("TeleportService")
+local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
 
 local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Camera = workspace.CurrentCamera
 
-if _G.BFC_HUB_LOADED then
-    pcall(function()
-        if _G.BFC_HUB_CLEANUP then _G.BFC_HUB_CLEANUP() end
-    end)
-end
-_G.BFC_HUB_LOADED = true
-
-local Connections = {}
-local ActiveTween = nil
-local ActiveTweenGoalPos = nil
-local SavedWalkSpeed = nil
-local SavedJumpPower = nil
-local LastChestScan = 0
-local LastQuestCall = 0
-local LastStatCheck = 0
-local LastHakiCheck = 0
-local LastKenCheck = 0
-local LastFruitAction = 0
-local LastEventAction = 0
-local LastRaidAction = 0
-local CachedChests = {}
-local ChestVisited = setmetatable({}, { __mode = "k" })
-local WaterPlatform = nil
-local CommF = nil
-local HitRemotes = {}
-local LastRemoteScan = 0
-
-local SEA_BY_PLACE = {
-    [2753915549] = "Sea 1",
-    [4442272183] = "Sea 2",
-    [7449423635] = "Sea 3",
+local Config = {
+	SelectedWeapon = "Melee",
+	UIScale = 1.0,
+	AutoFarmLevel = false,
+	AutoFarmNearest = false,
+	AutoFarmBoss = false,
+	RangedAuraDamage = true,
+	FastAttack = true,
+	AutoSkills = false,
+	BringMobs = true,
+	WalkOnWater = true,
+	NoClip = true,
+	AntiAFK = true,
+	AutoHaki = true,
+	AutoObservation = false,
+	AutoRaceV3 = false,
+	AutoRaceV4 = false,
+	AutoStatsMelee = false,
+	AutoStatsDefense = false,
+	AutoStatsSword = false,
+	AutoStatsGun = false,
+	AutoStatsFruit = false,
+	ESP_Fruit = true,
+	ESP_Chest = false,
+	ESP_Island = false,
+	ESP_Player = false,
+	AutoRandomFruit = false,
+	AutoStoreFruit = true,
+	AutoCollectFruit = true,
+	AutoChestFarm = false,
+	HoverHeight = 14,
+	AuraRange = 65,
+	TweenSpeed = 285,
+	AttackCooldown = 0.08,
+	SelectedIsland = "Starter Island",
+	SelectedFightingStyle = "Dark Step",
+	SelectedSword = "Cutlass",
 }
-local CurrentSea = SEA_BY_PLACE[game.PlaceId] or "Unknown"
-
-local function GetUIParent()
-    local target = nil
-    pcall(function()
-        if type(gethui) == "function" then target = gethui() end
-    end)
-    if target then return target end
-    local ok = pcall(function() local _ = CoreGui:GetChildren() end)
-    if ok then return CoreGui end
-    return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
-end
-
-
--- ============================================================================
--- SERVER HOP BLOCKER (Prevents accidental server switching on option clicks)
--- ============================================================================
--- Safe mode: no hitbox resizing, no remote spam, no risky metamethod hooks
-
--- ============================================================================
--- 1. SETTINGS & TRANSLATIONS (AR / EN)
--- ============================================================================
-local Settings = {
-    Language = "AR", -- "AR" | "EN"
-    SelectWeapon = "Melee",
-    UIScale = "Normal",
-
-    AutoFarmLevel = false,
-    AutoFarmNearest = false,
-    AutoFactoryRaid = false,
-    AutoPirateRaid = false,
-    AutoFarmEctoplasm = false,
-    AutoFarmChest = false,
-    AutoChestBypass = false,
-    StopItems = false,
-
-    AutoMasteryFarm = false,
-    AutoShipRaid = false,
-    AutoFish = false,
-    AutoSellFish = false,
-    AutoMirageIsland = false,
-    AutoFindBlueGear = false,
-    AutoTrialV4 = false,
-    AutoRaceAwakening = false,
-    AutoVolcanoEvent = false,
-    AutoPrehistoricIsland = false,
-    AutoNextIsland = true,
-
-    FlyAboveTarget = true,
-    PassByDamage = true,
-    FastAttack = true,
-    DamageReach = 65,
-    AttackDelay = 0.08,
-    AutoBusoHaki = true,
-    AutoKenHaki = false,
-    HoverHeight = 10,
-    TweenSpeed = 300,
-    AntiAFK = true,
-    SafeMode = true,
-    RetreatPercent = 30,
-    ResumePercent = 75,
-
-    AutoQuest = true,
-    AutoBossFarm = false,
-    AutoEliteHunter = false,
-    AutoDoughKing = false,
-    AutoCakePrince = false,
-
-    AutoSeaEvents = false,
-    AutoTerrorShark = false,
-    AutoSeaBeast = false,
-
-    AutoStatsMelee = false,
-    AutoStatsDefense = false,
-    AutoStatsSword = false,
-    AutoStatsGun = false,
-    AutoStatsFruit = false,
-    ESPPlayers = false,
-    ESPFruits = false,
-    ESPMonsters = false,
-    ESPChestsEnabled = false,
-
-    AutoRaid = false,
-    SelectedRaidChip = "Flame",
-    AutoBuyChip = false,
-    AutoAwaken = false,
-    AutoCollectFruits = false,
-    AutoStoreFruits = false,
-    AutoRandomFruit = false,
-
-    WalkSpeedEnabled = false,
-    WalkSpeedValue = 65,
-    JumpPowerEnabled = false,
-    JumpPowerValue = 100,
-    NoClip = true,
-    InfiniteEnergy = false,
-    WaterWalk = true,
-
-    SelectedSea = (CurrentSea ~= "Unknown" and CurrentSea) or "Sea 1",
-    SelectedLocation = "",
-}
-
-local Translations = {
-    EN = {
-        ["Title"] = "BFC HUB : BLOX FRUITS  |  v6-v9",
-        ["Tab Info And Status"] = "Info & Status",
-        ["Tab Farming"] = "Farming",
-        ["Tab Setting"] = "Setting",
-        ["Tab Fishing"] = "Fishing",
-        ["Tab Quest And Item"] = "Quest & Item",
-        ["Tab Sea Event"] = "Sea Event",
-        ["Tab Mirage And Race"] = "Mirage & Race",
-        ["Tab Volcano Event"] = "Volcano Event",
-        ["Tab Stats And Esp"] = "Stats & ESP",
-        ["Tab Fruit And Raid"] = "Fruit & Raid",
-        ["Tab Local Player"] = "Local Player",
-        ["Tab Teleport"] = "Teleport",
-        ["Player & Live Status"] = "Player & Live Status",
-        ["Current Action"] = "Current Action",
-        ["Current Target"] = "Current Target",
-        ["Current Sea"] = "Current Sea",
-        ["Nearby Mobs"] = "Nearby Mobs",
-        ["Damage Ticks"] = "Damage Ticks",
-        ["Chests Collected"] = "Chests Collected",
-        ["Session Uptime"] = "Session Uptime",
-        ["Select Weapon"] = "Select Weapon",
-        ["UI Scale"] = "UI Scale",
-        ["Farming"] = "Farming",
-        ["Auto Farm Level"] = "Auto Farm Level",
-        ["Auto Farm Nearest"] = "Auto Farm Nearest",
-        ["Auto Factory Raid"] = "Auto Factory Raid",
-        ["Auto Pirate Raid"] = "Auto Pirate Raid",
-        ["Auto Farm Ectoplasm"] = "Auto Farm Ectoplasm",
-        ["Chest"] = "Chest",
-        ["Auto Farm Chest"] = "Auto Farm Chest",
-        ["Auto Chest Bypass"] = "Auto Chest Bypass (Instant)",
-        ["Stop Items"] = "Stop Items (Pause Pickups)",
-        ["Combat Settings"] = "Combat & Reach Settings",
-        ["Fly Above Target"] = "Fly Above Target (No Mob Pull)",
-        ["Pass By Damage"] = "Pass-By / Long Reach Damage",
-        ["Damage Reach"] = "Reach Distance (Studs)",
-        ["Auto Damage"] = "Direct Auto Damage (No Click)",
-        ["Auto Buso Haki"] = "Auto Buso Haki",
-        ["Auto Ken"] = "Auto Ken (Observation)",
-        ["Anti-AFK"] = "Anti-AFK Protection",
-        ["Safety"] = "Safety",
-        ["Safe Mode"] = "Safe Mode (Float & Recover)",
-        ["Retreat HP %"] = "Retreat below HP %",
-        ["Resume HP %"] = "Resume above HP %",
-        ["Movement"] = "Movement",
-        ["Hover Height"] = "Hover Height Above Mob",
-        ["Tween Speed"] = "Flight Speed",
-        ["Fishing Automation"] = "Fishing Automation",
-        ["Auto Fishing"] = "Auto Fishing",
-        ["Auto Sell Fish"] = "Auto Sell Fish",
-        ["Fishing Note"] = "Beta: fishing remotes are not wired yet.",
-        ["Quests & Bosses"] = "Quests & Bosses",
-        ["Auto Accept Quest"] = "Auto Accept Quest",
-        ["Auto Farm Bosses"] = "Auto Farm Bosses",
-        ["Auto Elite Hunter"] = "Auto Elite Hunter",
-        ["Auto Cake Prince"] = "Auto Cake Prince",
-        ["Auto Dough King"] = "Auto Dough King",
-        ["Auto Mastery Farm"] = "Auto Mastery Farm",
-        ["Quest Note"] = "Moves to target mob, hovers above it, and damages mobs in reach without pulling them.",
-        ["Sea Events"] = "Sea Events",
-        ["Auto Sea Events"] = "Auto Sea Events",
-        ["Auto Terror Shark"] = "Auto Terror Shark",
-        ["Auto Sea Beast"] = "Auto Sea Beast",
-        ["Auto Ship Raid"] = "Auto Ship Raid",
-        ["Sea Note"] = "Targets nearby sea enemies directly above them.",
-        ["Mirage Island & Race V4"] = "Mirage Island & Race V4",
-        ["Auto Mirage Island"] = "Auto Mirage Island",
-        ["Auto Find Blue Gear"] = "Auto Find Blue Gear",
-        ["Auto Trial V4"] = "Auto Trial V4",
-        ["Auto Race Awakening"] = "Auto Race Awakening",
-        ["Beta Note"] = "Beta: no game logic wired yet.",
-        ["Volcano & Prehistoric Events"] = "Volcano & Prehistoric Events",
-        ["Auto Volcano Event"] = "Auto Volcano Event",
-        ["Auto Prehistoric Island"] = "Auto Prehistoric Island",
-        ["Auto Stats"] = "Auto Stats (When Points > 0)",
-        ["Auto Melee"] = "Auto Melee",
-        ["Auto Defense"] = "Auto Defense",
-        ["Auto Sword"] = "Auto Sword",
-        ["Auto Gun"] = "Auto Gun",
-        ["Auto Blox Fruit"] = "Auto Blox Fruit",
-        ["ESP Visuals"] = "ESP Visuals",
-        ["ESP Players"] = "ESP Players",
-        ["ESP Fruits"] = "ESP Fruits",
-        ["ESP Monsters"] = "ESP Monsters",
-        ["ESP Chests"] = "ESP Chests",
-        ["Raid Automation"] = "Raid Automation",
-        ["Select Raid Chip"] = "Select Raid Chip",
-        ["Auto Raid"] = "Auto Raid (Clear Wave)",
-        ["Auto Buy Raid Chip"] = "Auto Buy Raid Chip",
-        ["Auto Next Raid Island"] = "Auto Next Raid Island",
-        ["Auto Awaken Ability"] = "Auto Awaken Ability",
-        ["Devil Fruits"] = "Devil Fruits",
-        ["Auto Collect Dropped Fruits"] = "Auto Collect Dropped Fruits",
-        ["Auto Store Fruits"] = "Auto Store Fruits",
-        ["Auto Random Fruit"] = "Auto Random Fruit",
-        ["Movement & Character Mods"] = "Movement & Character Mods",
-        ["Enable Custom WalkSpeed"] = "Custom WalkSpeed",
-        ["WalkSpeed Value"] = "WalkSpeed Value",
-        ["Enable Custom JumpPower"] = "Custom JumpPower",
-        ["NoClip"] = "NoClip (Pass Walls)",
-        ["Infinite Energy"] = "Infinite Energy",
-        ["Walk On Water"] = "Walk On Water",
-        ["Sea & Island Navigation"] = "Sea & Island Navigation",
-        ["Select Sea"] = "Select Sea",
-        ["Select Island"] = "Select Island",
-        ["Teleport to Selected Island"] = "Fly to Selected Island",
-        ["Cancel Teleport"] = "Cancel Flight",
-        ["Teleport Note"] = "Smoothly flies to the chosen island in your current sea.",
-    },
-    AR = {
-        ["Title"] = "BFC HUB : بلوكس فروت  |  v6-v9",
-        ["Tab Info And Status"] = "المعلومات والحالة",
-        ["Tab Farming"] = "الفارم",
-        ["Tab Setting"] = "الإعدادات",
-        ["Tab Fishing"] = "الصيد",
-        ["Tab Quest And Item"] = "المهام والزعماء",
-        ["Tab Sea Event"] = "أحداث البحر",
-        ["Tab Mirage And Race"] = "الميراج والعرق V4",
-        ["Tab Volcano Event"] = "أحداث البركان",
-        ["Tab Stats And Esp"] = "النقاط وكشف ESP",
-        ["Tab Fruit And Raid"] = "الفواكه والريد",
-        ["Tab Local Player"] = "اللاعب",
-        ["Tab Teleport"] = "الانتقال",
-        ["Player & Live Status"] = "حالة اللاعب والمباشر",
-        ["Current Action"] = "الحالة الحالية",
-        ["Current Target"] = "الهدف الحالي",
-        ["Current Sea"] = "البحر الحالي",
-        ["Nearby Mobs"] = "الوحوش القريبة",
-        ["Damage Ticks"] = "نبضات الضرر",
-        ["Chests Collected"] = "الصناديق المجمعة",
-        ["Session Uptime"] = "مدة التشغيل",
-        ["Select Weapon"] = "اختيار السلاح",
-        ["UI Scale"] = "حجم الواجهة",
-        ["Farming"] = "الفارم التلقائي",
-        ["Auto Farm Level"] = "فارم تلقائي حسب اللفل",
-        ["Auto Farm Nearest"] = "فارم أقرب وحش",
-        ["Auto Factory Raid"] = "ريد المصنع",
-        ["Auto Pirate Raid"] = "غارة القراصنة",
-        ["Auto Farm Ectoplasm"] = "فارم الإكتوبلازم",
-        ["Chest"] = "الصناديق",
-        ["Auto Farm Chest"] = "جمع الصناديق تلقائياً",
-        ["Auto Chest Bypass"] = "انتقال سريع للصناديق",
-        ["Stop Items"] = "إيقاف التقاط الأدوات مؤقتاً",
-        ["Combat Settings"] = "إعدادات القتال والمدى",
-        ["Fly Above Target"] = "التحليق فوق الهدف (بدون سحب الوحوش)",
-        ["Pass By Damage"] = "دمج عن بعد / بمجرد المرور بجانبه",
-        ["Damage Reach"] = "مسافة الدمج (Studs)",
-        ["Auto Damage"] = "دمج مباشر تلقائي (بدون لمس الشاشة)",
-        ["Auto Buso Haki"] = "تفعيل هاكي التصلب تلقائياً",
-        ["Auto Ken"] = "تفعيل هاكي التنبؤ تلقائياً",
-        ["Anti-AFK"] = "منع الخروج بسبب الخمول",
-        ["Safety"] = "الأمان",
-        ["Safe Mode"] = "وضع الأمان (ارتفاع واستعادة الدم)",
-        ["Retreat HP %"] = "الانسحاب إذا قل الدم عن %",
-        ["Resume HP %"] = "العودة إذا زاد الدم عن %",
-        ["Movement"] = "الحركة",
-        ["Hover Height"] = "ارتفاع التحليق فوق الوحش",
-        ["Tween Speed"] = "سرعة الذهاب للهدف",
-        ["Fishing Automation"] = "الصيد التلقائي",
-        ["Auto Fishing"] = "صيد تلقائي",
-        ["Auto Sell Fish"] = "بيع السمك تلقائياً",
-        ["Fishing Note"] = "نسخة تجريبية: أوامر الصيد غير مربوطة بعد.",
-        ["Quests & Bosses"] = "المهام والزعماء",
-        ["Auto Accept Quest"] = "أخذ المهمة تلقائياً",
-        ["Auto Farm Bosses"] = "قتل الزعماء",
-        ["Auto Elite Hunter"] = "صائد النخبة (Elite)",
-        ["Auto Cake Prince"] = "أمير الكعك (Cake Prince)",
-        ["Auto Dough King"] = "ملك العجين (Dough King)",
-        ["Auto Mastery Farm"] = "فارم الماستري",
-        ["Quest Note"] = "يتحرك للوحش، يحلق فوقه، ويدمج الوحوش ضمن المسافة المحددة بدون سحبها.",
-        ["Sea Events"] = "أحداث البحر",
-        ["Auto Sea Events"] = "أحداث البحر تلقائياً",
-        ["Auto Terror Shark"] = "قرش الرعب (Terror Shark)",
-        ["Auto Sea Beast"] = "وحش البحر (Sea Beast)",
-        ["Auto Ship Raid"] = "غارة السفن",
-        ["Sea Note"] = "يستهدف وحوش البحر القريبة ويحلق فوقها مباشرة.",
-        ["Mirage Island & Race V4"] = "جزيرة الميراج وسباق V4",
-        ["Auto Mirage Island"] = "جزيرة الميراج تلقائياً",
-        ["Auto Find Blue Gear"] = "البحث عن الترس الأزرق",
-        ["Auto Trial V4"] = "تحدي V4 تلقائياً",
-        ["Auto Race Awakening"] = "إيقاظ العرق تلقائياً",
-        ["Beta Note"] = "نسخة تجريبية: قيد التطوير.",
-        ["Volcano & Prehistoric Events"] = "أحداث البركان وما قبل التاريخ",
-        ["Auto Volcano Event"] = "حدث البركان تلقائياً",
-        ["Auto Prehistoric Island"] = "جزيرة ما قبل التاريخ",
-        ["Auto Stats"] = "توزيع النقاط (عند توفر نقاط)",
-        ["Auto Melee"] = "نقاط القتال (Melee)",
-        ["Auto Defense"] = "نقاط الدفاع (Defense)",
-        ["Auto Sword"] = "نقاط السيف (Sword)",
-        ["Auto Gun"] = "نقاط السلاح الناري (Gun)",
-        ["Auto Blox Fruit"] = "نقاط الفاكهة (Blox Fruit)",
-        ["ESP Visuals"] = "كشف المواقع (ESP)",
-        ["ESP Players"] = "كشف اللاعبين",
-        ["ESP Fruits"] = "كشف الفواكه",
-        ["ESP Monsters"] = "كشف الوحوش",
-        ["ESP Chests"] = "كشف الصناديق",
-        ["Raid Automation"] = "أتمتة الريد",
-        ["Select Raid Chip"] = "اختيار شريحة الريد",
-        ["Auto Raid"] = "إكمال الريد تلقائياً",
-        ["Auto Buy Raid Chip"] = "شراء شريحة الريد",
-        ["Auto Next Raid Island"] = "الانتقال لجزيرة الريد التالية",
-        ["Auto Awaken Ability"] = "إيقاظ القدرة تلقائياً",
-        ["Devil Fruits"] = "فواكه الشيطان",
-        ["Auto Collect Dropped Fruits"] = "التقاط الفواكه الساقطة",
-        ["Auto Store Fruits"] = "تخزين الفواكه تلقائياً",
-        ["Auto Random Fruit"] = "شراء فاكهة عشوائية",
-        ["Movement & Character Mods"] = "تعديلات الحركة والشخصية",
-        ["Enable Custom WalkSpeed"] = "سرعة مشي مخصصة",
-        ["WalkSpeed Value"] = "قيمة سرعة المشي",
-        ["Enable Custom JumpPower"] = "قوة قفز مخصصة",
-        ["NoClip"] = "اختراق الجدران (NoClip)",
-        ["Infinite Energy"] = "طاقة لا نهائية",
-        ["Walk On Water"] = "المشي على الماء",
-        ["Sea & Island Navigation"] = "التنقل بين الجزر",
-        ["Select Sea"] = "اختيار البحر",
-        ["Select Island"] = "اختيار الجزيرة",
-        ["Teleport to Selected Island"] = "الطيران إلى الجزيرة المحددة",
-        ["Cancel Teleport"] = "إلغاء الطيران",
-        ["Teleport Note"] = "يطير بسلاسة إلى الجزيرة المختارة داخل بحرك الحالي.",
-    }
-}
-
-local function T(key)
-    local lang = Settings.Language or "AR"
-    local dict = Translations[lang] or Translations.EN
-    return dict[key] or Translations.EN[key] or key
-end
 
 local Runtime = {
-    Running = true,
-    StartTime = os.clock(),
-    StatusText = "Idle - Ready",
-    CurrentTargetName = "None",
-    EnemiesGrouped = 0,
-    AttacksExecuted = 0,
-    ChestsCollected = 0,
-    ActiveTab = "Tab Farming",
-    ESPFolder = nil,
-    Retreating = false,
-    Engaged = 0,
-    CurrentTargetModel = nil,
-    TeleportTarget = nil,
-    TeleportName = nil,
-    LastMovePos = nil,
-    LastMoveCheck = 0,
+	QuestActive = false,
+	QuestClaimedOnce = false,
+	QuestClaimTimestamp = 0,
+	CurrentQuestId = nil,
+	LockedTarget = { Model = nil, Part = nil, Humanoid = nil },
+	LastAttackClock = 0,
+	LastSkillClock = 0,
+	ActiveTab = "Farming",
+	WaterPart = nil,
 }
 
--- ============================================================================
--- 2. WORLD DATA
--- ============================================================================
-local IslandOrder = {
-    ["Sea 1"] = { "Marine Starter", "Jungle", "Pirate Village", "Desert", "Frozen Village", "Marine Fortress",
-        "Skylands", "Prison", "Colosseum", "Magma Village", "Underwater City", "Fountain City" },
-    ["Sea 2"] = { "Kingdom of Rose", "Green Zone", "Cursed Ship", "Forgotten Island" },
-    ["Sea 3"] = { "Port Town", "Hydra Island", "Floating Turtle", "Castle on the Sea", "Tiki Outpost" },
+local BloxFruitsQuests = {
+	{ Id = 1, MinLevel = 1, MaxLevel = 9, QuestArg = "BanditQuest1", QuestIndex = 1, EnemyName = "Bandit", Island = "Starter Island", Sea = "Sea 1", QuestPos = Vector3.new(1059, 16, 1544), EnemyPos = Vector3.new(1145, 17, 1630) },
+	{ Id = 2, MinLevel = 10, MaxLevel = 14, QuestArg = "JungleQuest", QuestIndex = 1, EnemyName = "Monkey", Island = "Jungle", Sea = "Sea 1", QuestPos = Vector3.new(-1598, 36, 153), EnemyPos = Vector3.new(-1490, 38, 120) },
+	{ Id = 3, MinLevel = 15, MaxLevel = 29, QuestArg = "JungleQuest", QuestIndex = 2, EnemyName = "Gorilla", Island = "Jungle", Sea = "Sea 1", QuestPos = Vector3.new(-1598, 36, 153), EnemyPos = Vector3.new(-1140, 42, -515) },
+	{ Id = 4, MinLevel = 25, MaxLevel = 29, QuestArg = "JungleQuest", QuestIndex = 3, EnemyName = "Gorilla King", Island = "Jungle", Sea = "Sea 1", QuestPos = Vector3.new(-1598, 36, 153), EnemyPos = Vector3.new(-1220, 120, -455) },
+	{ Id = 5, MinLevel = 30, MaxLevel = 39, QuestArg = "BuggyQuest1", QuestIndex = 1, EnemyName = "Pirate", Island = "Pirate Village", Sea = "Sea 1", QuestPos = Vector3.new(-1141, 5, 3827), EnemyPos = Vector3.new(-1210, 8, 3910) },
+	{ Id = 6, MinLevel = 40, MaxLevel = 59, QuestArg = "BuggyQuest1", QuestIndex = 2, EnemyName = "Brute", Island = "Pirate Village", Sea = "Sea 1", QuestPos = Vector3.new(-1141, 5, 3827), EnemyPos = Vector3.new(-1145, 15, 4290) },
+	{ Id = 7, MinLevel = 55, MaxLevel = 59, QuestArg = "BuggyQuest1", QuestIndex = 3, EnemyName = "Bobby", Island = "Pirate Village", Sea = "Sea 1", QuestPos = Vector3.new(-1141, 5, 3827), EnemyPos = Vector3.new(-1135, 15, 4120) },
+	{ Id = 8, MinLevel = 60, MaxLevel = 74, QuestArg = "DesertQuest", QuestIndex = 1, EnemyName = "Desert Bandit", Island = "Desert", Sea = "Sea 1", QuestPos = Vector3.new(894, 6, 4390), EnemyPos = Vector3.new(930, 8, 4485) },
+	{ Id = 9, MinLevel = 75, MaxLevel = 89, QuestArg = "DesertQuest", QuestIndex = 2, EnemyName = "Desert Officer", Island = "Desert", Sea = "Sea 1", QuestPos = Vector3.new(894, 6, 4390), EnemyPos = Vector3.new(1570, 8, 4370) },
+	{ Id = 10, MinLevel = 90, MaxLevel = 99, QuestArg = "SnowQuest", QuestIndex = 1, EnemyName = "Snow Bandit", Island = "Frozen Village", Sea = "Sea 1", QuestPos = Vector3.new(1386, 87, -1298), EnemyPos = Vector3.new(1355, 105, -1445) },
+	{ Id = 11, MinLevel = 100, MaxLevel = 119, QuestArg = "SnowQuest", QuestIndex = 2, EnemyName = "Snowman", Island = "Frozen Village", Sea = "Sea 1", QuestPos = Vector3.new(1386, 87, -1298), EnemyPos = Vector3.new(1200, 105, -1440) },
+	{ Id = 12, MinLevel = 105, MaxLevel = 119, QuestArg = "SnowQuest", QuestIndex = 3, EnemyName = "Yeti", Island = "Frozen Village", Sea = "Sea 1", QuestPos = Vector3.new(1386, 87, -1298), EnemyPos = Vector3.new(1185, 105, -1910) },
+	{ Id = 13, MinLevel = 120, MaxLevel = 149, QuestArg = "MarineQuest2", QuestIndex = 1, EnemyName = "Chief Petty Officer", Island = "Marine Fortress", Sea = "Sea 1", QuestPos = Vector3.new(-5039, 29, 4326), EnemyPos = Vector3.new(-4880, 23, 4290) },
+	{ Id = 14, MinLevel = 130, MaxLevel = 149, QuestArg = "MarineQuest2", QuestIndex = 2, EnemyName = "Vice Admiral", Island = "Marine Fortress", Sea = "Sea 1", QuestPos = Vector3.new(-5039, 29, 4326), EnemyPos = Vector3.new(-5005, 85, 4350) },
+	{ Id = 15, MinLevel = 150, MaxLevel = 174, QuestArg = "SkyQuest", QuestIndex = 1, EnemyName = "Sky Bandit", Island = "Lower Skylands", Sea = "Sea 1", QuestPos = Vector3.new(-4841, 718, -2621), EnemyPos = Vector3.new(-4950, 720, -2950) },
+	{ Id = 16, MinLevel = 175, MaxLevel = 189, QuestArg = "SkyQuest", QuestIndex = 2, EnemyName = "Dark Master", Island = "Lower Skylands", Sea = "Sea 1", QuestPos = Vector3.new(-4841, 718, -2621), EnemyPos = Vector3.new(-5250, 725, -2780) },
+	{ Id = 17, MinLevel = 190, MaxLevel = 209, QuestArg = "PrisonerQuest", QuestIndex = 1, EnemyName = "Prisoner", Island = "Prison", Sea = "Sea 1", QuestPos = Vector3.new(4854, 6, 736), EnemyPos = Vector3.new(5308, 10, 474) },
+	{ Id = 18, MinLevel = 210, MaxLevel = 249, QuestArg = "PrisonerQuest", QuestIndex = 2, EnemyName = "Dangerous Prisoner", Island = "Prison", Sea = "Sea 1", QuestPos = Vector3.new(4854, 6, 736), EnemyPos = Vector3.new(5654, 15, 785) },
+	{ Id = 19, MinLevel = 220, MaxLevel = 249, QuestArg = "PrisonerQuest", QuestIndex = 3, EnemyName = "Warden", Island = "Prison", Sea = "Sea 1", QuestPos = Vector3.new(4854, 6, 736), EnemyPos = Vector3.new(5278, 15, 945) },
+	{ Id = 20, MinLevel = 230, MaxLevel = 249, QuestArg = "PrisonerQuest", QuestIndex = 4, EnemyName = "Chief Warden", Island = "Prison", Sea = "Sea 1", QuestPos = Vector3.new(4854, 6, 736), EnemyPos = Vector3.new(4786, 95, 812) },
+	{ Id = 21, MinLevel = 240, MaxLevel = 249, QuestArg = "PrisonerQuest", QuestIndex = 5, EnemyName = "Swan", Island = "Prison", Sea = "Sea 1", QuestPos = Vector3.new(4854, 6, 736), EnemyPos = Vector3.new(5230, 15, 720) },
+	{ Id = 22, MinLevel = 250, MaxLevel = 274, QuestArg = "ColosseumQuest", QuestIndex = 1, EnemyName = "Toga Warrior", Island = "Colosseum", Sea = "Sea 1", QuestPos = Vector3.new(-1580, 8, -2985), EnemyPos = Vector3.new(-1820, 10, -2795) },
+	{ Id = 23, MinLevel = 275, MaxLevel = 299, QuestArg = "ColosseumQuest", QuestIndex = 2, EnemyName = "Gladiator", Island = "Colosseum", Sea = "Sea 1", QuestPos = Vector3.new(-1580, 8, -2985), EnemyPos = Vector3.new(-1290, 12, -3160) },
+	{ Id = 24, MinLevel = 300, MaxLevel = 324, QuestArg = "MagmaQuest", QuestIndex = 1, EnemyName = "Military Soldier", Island = "Magma Village", Sea = "Sea 1", QuestPos = Vector3.new(-5313, 12, 8515), EnemyPos = Vector3.new(-5415, 12, 8605) },
+	{ Id = 25, MinLevel = 325, MaxLevel = 374, QuestArg = "MagmaQuest", QuestIndex = 2, EnemyName = "Military Spy", Island = "Magma Village", Sea = "Sea 1", QuestPos = Vector3.new(-5313, 12, 8515), EnemyPos = Vector3.new(-5815, 80, 8650) },
+	{ Id = 26, MinLevel = 350, MaxLevel = 374, QuestArg = "MagmaQuest", QuestIndex = 3, EnemyName = "Magma Admiral", Island = "Magma Village", Sea = "Sea 1", QuestPos = Vector3.new(-5313, 12, 8515), EnemyPos = Vector3.new(-5695, 95, 8790) },
+	{ Id = 27, MinLevel = 375, MaxLevel = 399, QuestArg = "FishmanQuest", QuestIndex = 1, EnemyName = "Fishman Warrior", Island = "Underwater City", Sea = "Sea 1", QuestPos = Vector3.new(61122, 18, 1569), EnemyPos = Vector3.new(60878, 19, 1543) },
+	{ Id = 28, MinLevel = 400, MaxLevel = 449, QuestArg = "FishmanQuest", QuestIndex = 2, EnemyName = "Fishman Commando", Island = "Underwater City", Sea = "Sea 1", QuestPos = Vector3.new(61122, 18, 1569), EnemyPos = Vector3.new(61923, 55, 1479) },
+	{ Id = 29, MinLevel = 425, MaxLevel = 449, QuestArg = "FishmanQuest", QuestIndex = 3, EnemyName = "Fishman Lord", Island = "Underwater City", Sea = "Sea 1", QuestPos = Vector3.new(61122, 18, 1569), EnemyPos = Vector3.new(61350, 60, 1250) },
+	{ Id = 30, MinLevel = 450, MaxLevel = 474, QuestArg = "SkyExp1Quest", QuestIndex = 1, EnemyName = "God's Guard", Island = "Middle Skylands", Sea = "Sea 1", QuestPos = Vector3.new(-4721, 846, -1951), EnemyPos = Vector3.new(-4720, 846, -1951) },
+	{ Id = 31, MinLevel = 475, MaxLevel = 524, QuestArg = "SkyExp1Quest", QuestIndex = 2, EnemyName = "Shanda", Island = "Upper Skylands", Sea = "Sea 1", QuestPos = Vector3.new(-7859, 5545, -381), EnemyPos = Vector3.new(-7678, 5566, -510) },
+	{ Id = 32, MinLevel = 525, MaxLevel = 549, QuestArg = "SkyExp2Quest", QuestIndex = 1, EnemyName = "Royal Squad", Island = "Upper Skylands", Sea = "Sea 1", QuestPos = Vector3.new(-7903, 5636, -1412), EnemyPos = Vector3.new(-7624, 5658, -1460) },
+	{ Id = 33, MinLevel = 550, MaxLevel = 624, QuestArg = "SkyExp2Quest", QuestIndex = 2, EnemyName = "Royal Soldier", Island = "Upper Skylands", Sea = "Sea 1", QuestPos = Vector3.new(-7903, 5636, -1412), EnemyPos = Vector3.new(-7836, 5606, -1708) },
+	{ Id = 34, MinLevel = 575, MaxLevel = 624, QuestArg = "SkyExp2Quest", QuestIndex = 3, EnemyName = "Thunder God", Island = "Upper Skylands", Sea = "Sea 1", QuestPos = Vector3.new(-7903, 5636, -1412), EnemyPos = Vector3.new(-7915, 5700, -2310) },
+	{ Id = 35, MinLevel = 625, MaxLevel = 649, QuestArg = "FountainQuest", QuestIndex = 1, EnemyName = "Galley Pirate", Island = "Fountain City", Sea = "Sea 1", QuestPos = Vector3.new(5258, 39, 4050), EnemyPos = Vector3.new(5550, 40, 4120) },
+	{ Id = 36, MinLevel = 650, MaxLevel = 699, QuestArg = "FountainQuest", QuestIndex = 2, EnemyName = "Galley Captain", Island = "Fountain City", Sea = "Sea 1", QuestPos = Vector3.new(5258, 39, 4050), EnemyPos = Vector3.new(5450, 42, 4630) },
+	{ Id = 37, MinLevel = 675, MaxLevel = 699, QuestArg = "FountainQuest", QuestIndex = 3, EnemyName = "Cyborg", Island = "Fountain City", Sea = "Sea 1", QuestPos = Vector3.new(5258, 39, 4050), EnemyPos = Vector3.new(6095, 75, 3850) },
+	{ Id = 38, MinLevel = 700, MaxLevel = 724, QuestArg = "Area1Quest", QuestIndex = 1, EnemyName = "Raider", Island = "Kingdom of Rose", Sea = "Sea 2", QuestPos = Vector3.new(-427, 73, 1836), EnemyPos = Vector3.new(-745, 40, 2320) },
+	{ Id = 39, MinLevel = 725, MaxLevel = 774, QuestArg = "Area1Quest", QuestIndex = 2, EnemyName = "Mercenary", Island = "Kingdom of Rose", Sea = "Sea 2", QuestPos = Vector3.new(-427, 73, 1836), EnemyPos = Vector3.new(-975, 75, 1210) },
+	{ Id = 40, MinLevel = 775, MaxLevel = 799, QuestArg = "Area2Quest", QuestIndex = 1, EnemyName = "Swan Pirate", Island = "Kingdom of Rose", Sea = "Sea 2", QuestPos = Vector3.new(635, 73, 918), EnemyPos = Vector3.new(970, 115, 1245) },
+	{ Id = 41, MinLevel = 800, MaxLevel = 874, QuestArg = "Area2Quest", QuestIndex = 2, EnemyName = "Factory Staff", Island = "Kingdom of Rose", Sea = "Sea 2", QuestPos = Vector3.new(635, 73, 918), EnemyPos = Vector3.new(430, 75, -180) },
+	{ Id = 42, MinLevel = 875, MaxLevel = 899, QuestArg = "MarineQuest3", QuestIndex = 1, EnemyName = "Marine Lieutenant", Island = "Green Zone", Sea = "Sea 2", QuestPos = Vector3.new(-2440, 73, -3217), EnemyPos = Vector3.new(-2910, 75, -2950) },
+	{ Id = 43, MinLevel = 900, MaxLevel = 949, QuestArg = "MarineQuest3", QuestIndex = 2, EnemyName = "Marine Captain", Island = "Green Zone", Sea = "Sea 2", QuestPos = Vector3.new(-2440, 73, -3217), EnemyPos = Vector3.new(-2040, 75, -3340) },
+	{ Id = 44, MinLevel = 950, MaxLevel = 974, QuestArg = "ZombieQuest", QuestIndex = 1, EnemyName = "Zombie", Island = "Graveyard Island", Sea = "Sea 2", QuestPos = Vector3.new(-5495, 48, -795), EnemyPos = Vector3.new(-5640, 50, -720) },
+	{ Id = 45, MinLevel = 975, MaxLevel = 999, QuestArg = "ZombieQuest", QuestIndex = 2, EnemyName = "Vampire", Island = "Graveyard Island", Sea = "Sea 2", QuestPos = Vector3.new(-5495, 48, -795), EnemyPos = Vector3.new(-6030, 50, -640) },
+	{ Id = 46, MinLevel = 1000, MaxLevel = 1049, QuestArg = "SnowMountainQuest", QuestIndex = 1, EnemyName = "Snow Trooper", Island = "Snow Mountain", Sea = "Sea 2", QuestPos = Vector3.new(607, 401, -5371), EnemyPos = Vector3.new(535, 405, -5520) },
+	{ Id = 47, MinLevel = 1050, MaxLevel = 1099, QuestArg = "SnowMountainQuest", QuestIndex = 2, EnemyName = "Winter Warrior", Island = "Snow Mountain", Sea = "Sea 2", QuestPos = Vector3.new(607, 401, -5371), EnemyPos = Vector3.new(1220, 455, -5320) },
+	{ Id = 48, MinLevel = 1100, MaxLevel = 1124, QuestArg = "IceSideQuest", QuestIndex = 1, EnemyName = "Lab Subordinate", Island = "Hot and Cold", Sea = "Sea 2", QuestPos = Vector3.new(-6061, 16, -4902), EnemyPos = Vector3.new(-5760, 20, -4320) },
+	{ Id = 49, MinLevel = 1125, MaxLevel = 1174, QuestArg = "IceSideQuest", QuestIndex = 2, EnemyName = "Horned Warrior", Island = "Hot and Cold", Sea = "Sea 2", QuestPos = Vector3.new(-6061, 16, -4902), EnemyPos = Vector3.new(-6340, 20, -4650) },
+	{ Id = 50, MinLevel = 1175, MaxLevel = 1199, QuestArg = "FireSideQuest", QuestIndex = 1, EnemyName = "Magma Ninja", Island = "Hot and Cold", Sea = "Sea 2", QuestPos = Vector3.new(-5428, 16, -4675), EnemyPos = Vector3.new(-5440, 25, -5860) },
+	{ Id = 51, MinLevel = 1200, MaxLevel = 1249, QuestArg = "FireSideQuest", QuestIndex = 2, EnemyName = "Lava Pirate", Island = "Hot and Cold", Sea = "Sea 2", QuestPos = Vector3.new(-5428, 16, -4675), EnemyPos = Vector3.new(-5220, 45, -4810) },
+	{ Id = 52, MinLevel = 1250, MaxLevel = 1274, QuestArg = "ShipQuest1", QuestIndex = 1, EnemyName = "Ship Deckhand", Island = "Cursed Ship", Sea = "Sea 2", QuestPos = Vector3.new(915, 125, 32998), EnemyPos = Vector3.new(1210, 128, 32550) },
+	{ Id = 53, MinLevel = 1275, MaxLevel = 1299, QuestArg = "ShipQuest1", QuestIndex = 2, EnemyName = "Ship Engineer", Island = "Cursed Ship", Sea = "Sea 2", QuestPos = Vector3.new(915, 125, 32998), EnemyPos = Vector3.new(910, 128, 32850) },
+	{ Id = 54, MinLevel = 1300, MaxLevel = 1324, QuestArg = "ShipQuest2", QuestIndex = 1, EnemyName = "Ship Steward", Island = "Cursed Ship", Sea = "Sea 2", QuestPos = Vector3.new(971, 125, 33245), EnemyPos = Vector3.new(915, 145, 33410) },
+	{ Id = 55, MinLevel = 1325, MaxLevel = 1349, QuestArg = "ShipQuest2", QuestIndex = 2, EnemyName = "Ship Officer", Island = "Cursed Ship", Sea = "Sea 2", QuestPos = Vector3.new(971, 125, 33245), EnemyPos = Vector3.new(1035, 185, 33120) },
+	{ Id = 56, MinLevel = 1350, MaxLevel = 1374, QuestArg = "FrostQuest", QuestIndex = 1, EnemyName = "Arctic Warrior", Island = "Ice Castle", Sea = "Sea 2", QuestPos = Vector3.new(5668, 28, -6484), EnemyPos = Vector3.new(5965, 30, -6180) },
+	{ Id = 57, MinLevel = 1375, MaxLevel = 1424, QuestArg = "FrostQuest", QuestIndex = 2, EnemyName = "Snow Lurker", Island = "Ice Castle", Sea = "Sea 2", QuestPos = Vector3.new(5668, 28, -6484), EnemyPos = Vector3.new(5520, 65, -6055) },
+	{ Id = 58, MinLevel = 1425, MaxLevel = 1449, QuestArg = "ForgottenQuest", QuestIndex = 1, EnemyName = "Sea Soldier", Island = "Forgotten Island", Sea = "Sea 2", QuestPos = Vector3.new(-3052, 237, -10196), EnemyPos = Vector3.new(-3030, 240, -9855) },
+	{ Id = 59, MinLevel = 1450, MaxLevel = 1499, QuestArg = "ForgottenQuest", QuestIndex = 2, EnemyName = "Water Fighter", Island = "Forgotten Island", Sea = "Sea 2", QuestPos = Vector3.new(-3052, 237, -10196), EnemyPos = Vector3.new(-3350, 290, -10420) },
+	{ Id = 60, MinLevel = 1500, MaxLevel = 1524, QuestArg = "TikiQuest1", QuestIndex = 1, EnemyName = "Pirate Millionaire", Island = "Port Town", Sea = "Sea 3", QuestPos = Vector3.new(-290, 44, 5580), EnemyPos = Vector3.new(-370, 50, 5630) },
+	{ Id = 61, MinLevel = 1525, MaxLevel = 1574, QuestArg = "TikiQuest1", QuestIndex = 2, EnemyName = "Pistol Billionaire", Island = "Port Town", Sea = "Sea 3", QuestPos = Vector3.new(-290, 44, 5580), EnemyPos = Vector3.new(-460, 85, 6015) },
+	{ Id = 62, MinLevel = 1575, MaxLevel = 1599, QuestArg = "DragonCrewQuest", QuestIndex = 1, EnemyName = "Dragon Crew Warrior", Island = "Hydra Island", Sea = "Sea 3", QuestPos = Vector3.new(5835, 1014, -685), EnemyPos = Vector3.new(6140, 1015, -490) },
+	{ Id = 63, MinLevel = 1600, MaxLevel = 1699, QuestArg = "DragonCrewQuest", QuestIndex = 2, EnemyName = "Dragon Crew Archer", Island = "Hydra Island", Sea = "Sea 3", QuestPos = Vector3.new(5835, 1014, -685), EnemyPos = Vector3.new(6580, 1020, 235) },
+	{ Id = 64, MinLevel = 1700, MaxLevel = 1724, QuestArg = "VenomCrewQuest", QuestIndex = 1, EnemyName = "Female Islander", Island = "Great Tree", Sea = "Sea 3", QuestPos = Vector3.new(2047, 36, 1119), EnemyPos = Vector3.new(2260, 55, 1120) },
+	{ Id = 65, MinLevel = 1725, MaxLevel = 1774, QuestArg = "VenomCrewQuest", QuestIndex = 2, EnemyName = "Giant Islander", Island = "Great Tree", Sea = "Sea 3", QuestPos = Vector3.new(2047, 36, 1119), EnemyPos = Vector3.new(2415, 110, 1280) },
+	{ Id = 66, MinLevel = 1775, MaxLevel = 1799, QuestArg = "MarineTreeQuest", QuestIndex = 1, EnemyName = "Marine Commodore", Island = "Floating Turtle", Sea = "Sea 3", QuestPos = Vector3.new(-13234, 332, -7625), EnemyPos = Vector3.new(-13480, 340, -7810) },
+	{ Id = 67, MinLevel = 1800, MaxLevel = 1899, QuestArg = "MarineTreeQuest", QuestIndex = 2, EnemyName = "Marine Rear Admiral", Island = "Floating Turtle", Sea = "Sea 3", QuestPos = Vector3.new(-13234, 332, -7625), EnemyPos = Vector3.new(-13670, 415, -8415) },
+	{ Id = 68, MinLevel = 1900, MaxLevel = 1924, QuestArg = "JunglePirateQuest", QuestIndex = 1, EnemyName = "Fishman Raider", Island = "Floating Turtle", Sea = "Sea 3", QuestPos = Vector3.new(-12471, 375, -7551), EnemyPos = Vector3.new(-10990, 340, -8640) },
+	{ Id = 69, MinLevel = 1925, MaxLevel = 1974, QuestArg = "JunglePirateQuest", QuestIndex = 2, EnemyName = "Fishman Captain", Island = "Floating Turtle", Sea = "Sea 3", QuestPos = Vector3.new(-12471, 375, -7551), EnemyPos = Vector3.new(-11090, 340, -8980) },
+	{ Id = 70, MinLevel = 1975, MaxLevel = 1999, QuestArg = "AmazonedQuest", QuestIndex = 1, EnemyName = "Reborn Skeleton", Island = "Haunted Castle", Sea = "Sea 3", QuestPos = Vector3.new(-9515, 142, 6073), EnemyPos = Vector3.new(-8760, 145, 6075) },
+	{ Id = 71, MinLevel = 2000, MaxLevel = 2024, QuestArg = "AmazonedQuest", QuestIndex = 2, EnemyName = "Living Zombie", Island = "Haunted Castle", Sea = "Sea 3", QuestPos = Vector3.new(-9515, 142, 6073), EnemyPos = Vector3.new(-10150, 145, 5810) },
+	{ Id = 72, MinLevel = 2025, MaxLevel = 2049, QuestArg = "AmazonedQuest", QuestIndex = 3, EnemyName = "Demonic Soul", Island = "Haunted Castle", Sea = "Sea 3", QuestPos = Vector3.new(-9515, 142, 6073), EnemyPos = Vector3.new(-9515, 150, 6165) },
+	{ Id = 73, MinLevel = 2050, MaxLevel = 2074, QuestArg = "AmazonedQuest", QuestIndex = 4, EnemyName = "Posessed Mummy", Island = "Haunted Castle", Sea = "Sea 3", QuestPos = Vector3.new(-9515, 142, 6073), EnemyPos = Vector3.new(-9580, 150, 6310) },
+	{ Id = 74, MinLevel = 2075, MaxLevel = 2099, QuestArg = "CakeQuest1", QuestIndex = 1, EnemyName = "Cookie Crafter", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(-2021, 38, -12027), EnemyPos = Vector3.new(-2370, 50, -12110) },
+	{ Id = 75, MinLevel = 2100, MaxLevel = 2124, QuestArg = "CakeQuest1", QuestIndex = 2, EnemyName = "Cake Guard", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(-2021, 38, -12027), EnemyPos = Vector3.new(-1590, 50, -12420) },
+	{ Id = 76, MinLevel = 2125, MaxLevel = 2149, QuestArg = "CakeQuest2", QuestIndex = 1, EnemyName = "Baking Staff", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(-1928, 38, -12806), EnemyPos = Vector3.new(-1928, 50, -13320) },
+	{ Id = 77, MinLevel = 2150, MaxLevel = 2199, QuestArg = "CakeQuest2", QuestIndex = 2, EnemyName = "Head Baker", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(-1928, 38, -12806), EnemyPos = Vector3.new(-2210, 80, -12805) },
+	{ Id = 78, MinLevel = 2200, MaxLevel = 2249, QuestArg = "ChocQuest1", QuestIndex = 1, EnemyName = "Cocoa Warrior", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(233, 30, -12191), EnemyPos = Vector3.new(125, 45, -12250) },
+	{ Id = 79, MinLevel = 2250, MaxLevel = 2299, QuestArg = "ChocQuest1", QuestIndex = 2, EnemyName = "Chocolate Bar Battler", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(233, 30, -12191), EnemyPos = Vector3.new(745, 50, -12690) },
+	{ Id = 80, MinLevel = 2300, MaxLevel = 2349, QuestArg = "ChocQuest2", QuestIndex = 1, EnemyName = "Sweet Thief", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(150, 30, -12774), EnemyPos = Vector3.new(-140, 45, -13240) },
+	{ Id = 81, MinLevel = 2350, MaxLevel = 2399, QuestArg = "ChocQuest2", QuestIndex = 2, EnemyName = "Candy Rebel", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(150, 30, -12774), EnemyPos = Vector3.new(135, 50, -13440) },
+	{ Id = 82, MinLevel = 2400, MaxLevel = 2449, QuestArg = "CandyQuest1", QuestIndex = 1, EnemyName = "Candy Pirate", Island = "Sea of Treats", Sea = "Sea 3", QuestPos = Vector3.new(-1150, 15, -14446), EnemyPos = Vector3.new(-1310, 40, -14720) },
+	{ Id = 83, MinLevel = 2450, MaxLevel = 2474, QuestArg = "TikiQuest2", QuestIndex = 1, EnemyName = "Isle Outlaw", Island = "Tiki Outpost", Sea = "Sea 3", QuestPos = Vector3.new(-16549, 56, 1051), EnemyPos = Vector3.new(-16435, 60, 950) },
+	{ Id = 84, MinLevel = 2475, MaxLevel = 2524, QuestArg = "TikiQuest2", QuestIndex = 2, EnemyName = "Island Boy", Island = "Tiki Outpost", Sea = "Sea 3", QuestPos = Vector3.new(-16549, 56, 1051), EnemyPos = Vector3.new(-16890, 80, 1210) },
+	{ Id = 85, MinLevel = 2525, MaxLevel = 2549, QuestArg = "TikiQuest3", QuestIndex = 1, EnemyName = "Sun-kissed Warrior", Island = "Tiki Outpost", Sea = "Sea 3", QuestPos = Vector3.new(-16540, 56, 1056), EnemyPos = Vector3.new(-16350, 90, 1390) },
+	{ Id = 86, MinLevel = 2550, MaxLevel = 2599, QuestArg = "TikiQuest3", QuestIndex = 2, EnemyName = "Isle Champion", Island = "Tiki Outpost", Sea = "Sea 3", QuestPos = Vector3.new(-16540, 56, 1056), EnemyPos = Vector3.new(-16640, 110, 1590) },
+	{ Id = 87, MinLevel = 2600, MaxLevel = 2624, QuestArg = "SubmergedQuest1", QuestIndex = 1, EnemyName = "Reef Bandit", Island = "Submerged Island", Sea = "Sea 3", QuestPos = Vector3.new(10800, -2100, 9400), EnemyPos = Vector3.new(10920, -2095, 9550) },
+	{ Id = 88, MinLevel = 2625, MaxLevel = 2649, QuestArg = "SubmergedQuest1", QuestIndex = 2, EnemyName = "Coral Pirate", Island = "Submerged Island", Sea = "Sea 3", QuestPos = Vector3.new(10800, -2100, 9400), EnemyPos = Vector3.new(11150, -2090, 9720) },
+	{ Id = 89, MinLevel = 2650, MaxLevel = 2699, QuestArg = "SubmergedQuest2", QuestIndex = 1, EnemyName = "Sea Chanter", Island = "Submerged Island", Sea = "Sea 3", QuestPos = Vector3.new(10950, -2100, 9850), EnemyPos = Vector3.new(11280, -2085, 10120) },
+	{ Id = 90, MinLevel = 2700, MaxLevel = 2800, QuestArg = "SubmergedQuest2", QuestIndex = 2, EnemyName = "Ocean Prophet", Island = "Submerged Island", Sea = "Sea 3", QuestPos = Vector3.new(10950, -2100, 9850), EnemyPos = Vector3.new(11540, -2080, 10420) },
 }
 
-local IslandCoords = {
-    ["Marine Starter"] = CFrame.new(-2600, 7, 2050),
-    ["Jungle"] = CFrame.new(-1250, 12, 350),
-    ["Pirate Village"] = CFrame.new(-1140, 5, 3850),
-    ["Desert"] = CFrame.new(945, 7, 4370),
-    ["Frozen Village"] = CFrame.new(1150, 28, -1200),
-    ["Marine Fortress"] = CFrame.new(-4850, 43, 4290),
-    ["Skylands"] = CFrame.new(-4895, 718, -2620),
-    ["Prison"] = CFrame.new(4850, 6, 735),
-    ["Colosseum"] = CFrame.new(-1425, 7, -3015),
-    ["Magma Village"] = CFrame.new(-5230, 9, 8500),
-    ["Underwater City"] = CFrame.new(61160, 19, 1565),
-    ["Fountain City"] = CFrame.new(5130, 4, 4030),
-    ["Kingdom of Rose"] = CFrame.new(-425, 73, 1835),
-    ["Green Zone"] = CFrame.new(-2448, 73, -3210),
-    ["Cursed Ship"] = CFrame.new(923, 125, 32853),
-    ["Forgotten Island"] = CFrame.new(-3050, 240, -10175),
-    ["Port Town"] = CFrame.new(-290, 44, 5580),
-    ["Hydra Island"] = CFrame.new(5228, 604, 345),
-    ["Floating Turtle"] = CFrame.new(-13274, 532, -7575),
-    ["Castle on the Sea"] = CFrame.new(-5085, 315, -3150),
-    ["Tiki Outpost"] = CFrame.new(-16220, 9, 439),
+local BloxFruitsIslands = {
+	{ Name = "Starter Island", Sea = "Sea 1", Level = 1, Pos = Vector3.new(1059, 16, 1544) },
+	{ Name = "Jungle", Sea = "Sea 1", Level = 15, Pos = Vector3.new(-1598, 36, 153) },
+	{ Name = "Pirate Village", Sea = "Sea 1", Level = 30, Pos = Vector3.new(-1141, 5, 3827) },
+	{ Name = "Desert", Sea = "Sea 1", Level = 60, Pos = Vector3.new(894, 6, 4390) },
+	{ Name = "Frozen Village", Sea = "Sea 1", Level = 90, Pos = Vector3.new(1386, 87, -1298) },
+	{ Name = "Middle Town", Sea = "Sea 1", Level = 100, Pos = Vector3.new(-655, 8, 1435) },
+	{ Name = "Marine Fortress", Sea = "Sea 1", Level = 120, Pos = Vector3.new(-5039, 29, 4326) },
+	{ Name = "Lower Skylands", Sea = "Sea 1", Level = 150, Pos = Vector3.new(-4841, 718, -2621) },
+	{ Name = "Prison", Sea = "Sea 1", Level = 190, Pos = Vector3.new(4854, 6, 736) },
+	{ Name = "Colosseum", Sea = "Sea 1", Level = 250, Pos = Vector3.new(-1580, 8, -2985) },
+	{ Name = "Magma Village", Sea = "Sea 1", Level = 300, Pos = Vector3.new(-5313, 12, 8515) },
+	{ Name = "Underwater City", Sea = "Sea 1", Level = 375, Pos = Vector3.new(61122, 18, 1569) },
+	{ Name = "Upper Skylands", Sea = "Sea 1", Level = 475, Pos = Vector3.new(-7903, 5636, -1412) },
+	{ Name = "Fountain City", Sea = "Sea 1", Level = 625, Pos = Vector3.new(5258, 39, 4050) },
+	{ Name = "Kingdom of Rose (Cafe)", Sea = "Sea 2", Level = 700, Pos = Vector3.new(-427, 73, 1836) },
+	{ Name = "Green Zone", Sea = "Sea 2", Level = 875, Pos = Vector3.new(-2440, 73, -3217) },
+	{ Name = "Graveyard Island", Sea = "Sea 2", Level = 950, Pos = Vector3.new(-5495, 48, -795) },
+	{ Name = "Snow Mountain", Sea = "Sea 2", Level = 1000, Pos = Vector3.new(607, 401, -5371) },
+	{ Name = "Hot and Cold", Sea = "Sea 2", Level = 1100, Pos = Vector3.new(-6061, 16, -4902) },
+	{ Name = "Cursed Ship", Sea = "Sea 2", Level = 1250, Pos = Vector3.new(915, 125, 32998) },
+	{ Name = "Ice Castle", Sea = "Sea 2", Level = 1350, Pos = Vector3.new(5668, 28, -6484) },
+	{ Name = "Forgotten Island", Sea = "Sea 2", Level = 1425, Pos = Vector3.new(-3052, 237, -10196) },
+	{ Name = "Port Town", Sea = "Sea 3", Level = 1500, Pos = Vector3.new(-290, 44, 5580) },
+	{ Name = "Hydra Island", Sea = "Sea 3", Level = 1575, Pos = Vector3.new(5835, 1014, -685) },
+	{ Name = "Great Tree", Sea = "Sea 3", Level = 1700, Pos = Vector3.new(2047, 36, 1119) },
+	{ Name = "Floating Turtle", Sea = "Sea 3", Level = 1775, Pos = Vector3.new(-13234, 332, -7625) },
+	{ Name = "Castle on the Sea", Sea = "Sea 3", Level = 1800, Pos = Vector3.new(-5075, 315, -3150) },
+	{ Name = "Haunted Castle", Sea = "Sea 3", Level = 1975, Pos = Vector3.new(-9515, 142, 6073) },
+	{ Name = "Sea of Treats (Cake)", Sea = "Sea 3", Level = 2075, Pos = Vector3.new(-2021, 38, -12027) },
+	{ Name = "Tiki Outpost", Sea = "Sea 3", Level = 2450, Pos = Vector3.new(-16549, 56, 1051) },
+	{ Name = "Submerged Island", Sea = "Sea 3", Level = 2600, Pos = Vector3.new(10800, -2100, 9400) },
 }
 
-local function Q(sea, lo, hi, quest, ql, mob, npc, mobPos)
-    return { Sea = sea, MinLv = lo, MaxLv = hi, QuestName = quest, QuestLevel = ql, Mob = mob,
-        NpcPos = CFrame.new(npc[1], npc[2], npc[3]), MobPos = mobPos and CFrame.new(mobPos[1], mobPos[2], mobPos[3]) or nil }
-end
-
-local LevelQuests = {
-    Q("Sea 1", 1, 9, "BanditQuest1", 1, "Bandit", { 1059, 17, 1550 }, { 1045, 27, 1560 }),
-    Q("Sea 1", 10, 14, "JungleQuest", 1, "Monkey", { -1598, 37, 153 }, { -1448, 67, 11 }),
-    Q("Sea 1", 15, 29, "JungleQuest", 2, "Gorilla", { -1598, 37, 153 }, { -1129, 40, -525 }),
-    Q("Sea 1", 30, 39, "BuggyQuest1", 1, "Pirate", { -1141, 5, 3831 }, { -1103, 14, 3896 }),
-    Q("Sea 1", 40, 59, "BuggyQuest1", 2, "Brute", { -1141, 5, 3831 }, { -1140, 15, 4322 }),
-    Q("Sea 1", 60, 74, "DesertQuest", 1, "Desert Bandit", { 896, 7, 4390 }, { 984, 16, 4417 }),
-    Q("Sea 1", 75, 89, "DesertQuest", 2, "Desert Officer", { 896, 7, 4390 }, { 1547, 14, 4381 }),
-    Q("Sea 1", 90, 99, "SnowQuest", 1, "Snow Bandit", { 1387, 87, -1298 }, { 1356, 105, -1328 }),
-    Q("Sea 1", 100, 119, "SnowQuest", 2, "Snowman", { 1387, 87, -1298 }, { 1218, 138, -1488 }),
-    Q("Sea 1", 120, 149, "MarineQuest2", 1, "Chief Petty Officer", { -5035, 29, 4324 }, { -4881, 23, 4273 }),
-    Q("Sea 1", 150, 174, "SkyQuest", 1, "Sky Bandit", { -4842, 718, -2624 }, { -4953, 296, -2899 }),
-    Q("Sea 1", 175, 189, "SkyQuest", 2, "Dark Master", { -4842, 718, -2624 }, { -5259, 391, -2229 }),
-    Q("Sea 1", 190, 209, "PrisonerQuest", 1, "Prisoner", { 5309, 2, 475 }, { 5098, 0, 474 }),
-    Q("Sea 1", 210, 249, "PrisonerQuest", 2, "Dangerous Prisoner", { 5309, 2, 475 }, { 5654, 16, 866 }),
-    Q("Sea 1", 250, 274, "ColosseumQuest", 1, "Toga Warrior", { -1580, 7, -2987 }, { -1820, 51, -2740 }),
-    Q("Sea 1", 275, 299, "ColosseumQuest", 2, "Gladiator", { -1580, 7, -2987 }, { -1292, 56, -3259 }),
-    Q("Sea 1", 300, 324, "MagmaQuest", 1, "Military Soldier", { -5313, 11, 8515 }, { -5370, 41, 8548 }),
-    Q("Sea 1", 325, 374, "MagmaQuest", 2, "Military Spy", { -5313, 11, 8515 }, { -5803, 86, 8829 }),
-    Q("Sea 1", 375, 399, "FishmanQuest", 1, "Fishman Warrior", { 61123, 19, 1569 }, { 60844, 98, 1298 }),
-    Q("Sea 1", 400, 449, "FishmanQuest", 2, "Fishman Commando", { 61123, 19, 1569 }, { 61738, 64, 1433 }),
-    Q("Sea 1", 450, 474, "SkyExp1Quest", 1, "God's Guard", { -4722, 845, -1952 }, { -4628, 866, -1931 }),
-    Q("Sea 1", 475, 524, "SkyExp1Quest", 2, "Shanda", { -4722, 845, -1952 }, { -7685, 5601, -502 }),
-    Q("Sea 1", 525, 549, "SkyExp2Quest", 1, "Royal Squad", { -7859, 5545, -381 }, { -7654, 5637, -1407 }),
-    Q("Sea 1", 550, 624, "SkyExp2Quest", 2, "Royal Soldier", { -7859, 5545, -381 }, { -7760, 5679, -1884 }),
-    Q("Sea 1", 625, 649, "FountainQuest", 1, "Galley Pirate", { 5255, 39, 4050 }, { 5557, 152, 3998 }),
-    Q("Sea 1", 650, 699, "FountainQuest", 2, "Galley Captain", { 5255, 39, 4050 }, { 5677, 92, 4966 }),
-
-    Q("Sea 2", 700, 724, "Area1Quest", 1, "Raider", { -427, 73, 1836 }),
-    Q("Sea 2", 725, 774, "Area1Quest", 2, "Mercenary", { -427, 73, 1836 }),
-    Q("Sea 2", 775, 799, "Area2Quest", 1, "Swan Pirate", { 638, 73, 918 }),
-    Q("Sea 2", 800, 874, "Area2Quest", 2, "Factory Staff", { 638, 73, 918 }),
-    Q("Sea 2", 875, 899, "MarineQuest3", 1, "Marine Lieutenant", { -2441, 73, -3217 }),
-    Q("Sea 2", 900, 949, "MarineQuest3", 2, "Marine Captain", { -2441, 73, -3217 }),
-    Q("Sea 2", 950, 974, "ZombieQuest", 1, "Zombie", { -5497, 48, -795 }),
-    Q("Sea 2", 975, 999, "ZombieQuest", 2, "Vampire", { -5497, 48, -795 }),
-    Q("Sea 2", 1000, 1049, "SnowMountainQuest", 1, "Snow Trooper", { 609, 401, -5372 }),
-    Q("Sea 2", 1050, 1099, "SnowMountainQuest", 2, "Winter Warrior", { 609, 401, -5372 }),
-    Q("Sea 2", 1100, 1124, "IceSideQuest", 1, "Lab Subordinate", { -6064, 16, -4902 }),
-    Q("Sea 2", 1125, 1174, "IceSideQuest", 2, "Horned Warrior", { -6064, 16, -4902 }),
-    Q("Sea 2", 1175, 1224, "FireSideQuest", 1, "Magma Ninja", { -5429, 16, -5297 }),
-    Q("Sea 2", 1225, 1274, "FireSideQuest", 2, "Lava Pirate", { -5429, 16, -5297 }),
-    Q("Sea 2", 1275, 1299, "ShipQuest1", 1, "Ship Deckhand", { 1037, 125, 32911 }),
-    Q("Sea 2", 1300, 1324, "ShipQuest1", 2, "Ship Engineer", { 1037, 125, 32911 }),
-    Q("Sea 2", 1325, 1349, "ShipQuest2", 1, "Ship Steward", { 1037, 125, 32911 }),
-    Q("Sea 2", 1350, 1374, "ShipQuest2", 2, "Ship Officer", { 1037, 125, 32911 }),
-    Q("Sea 2", 1375, 1424, "FrostQuest", 1, "Arctic Warrior", { 5668, 28, -6483 }),
-    Q("Sea 2", 1425, 1474, "FrostQuest", 2, "Snow Lurker", { 5668, 28, -6483 }),
-    Q("Sea 2", 1475, 1524, "ForgottenQuest", 1, "Sea Soldier", { -3053, 240, -10145 }),
-    Q("Sea 2", 1525, 1574, "ForgottenQuest", 2, "Water Fighter", { -3053, 240, -10145 }),
+local BloxFruitsStyles = {
+	{ Name = "Dark Step", Sea = "Sea 1", Cost = "$150,000", Location = "Pirate Village" },
+	{ Name = "Electric", Sea = "Sea 1", Cost = "$500,000", Location = "Floating Turtle / Skylands" },
+	{ Name = "Water Kung Fu", Sea = "Sea 1", Cost = "$750,000", Location = "Underwater City" },
+	{ Name = "Dragon Breath", Sea = "Sea 2", Cost = "1,500 Fragments", Location = "Kingdom of Rose" },
+	{ Name = "Superhuman", Sea = "Sea 2", Cost = "$3,000,000", Location = "Snow Mountain" },
+	{ Name = "Death Step", Sea = "Sea 2", Cost = "$2,500,000 + 5,000 Frag", Location = "Ice Castle" },
+	{ Name = "Sharkman Karate", Sea = "Sea 2", Cost = "$2,500,000 + 5,000 Frag", Location = "Forgotten Island" },
+	{ Name = "Electric Claw", Sea = "Sea 3", Cost = "$3,000,000 + 5,000 Frag", Location = "Hydra Island" },
+	{ Name = "Dragon Talon", Sea = "Sea 3", Cost = "$3,000,000 + 5,000 Frag", Location = "Great Tree" },
+	{ Name = "Godhuman", Sea = "Sea 3", Cost = "$5,000,000 + 5,000 Frag", Location = "Haunted Castle" },
+	{ Name = "Sanguine Art", Sea = "Sea 3", Cost = "$5,000,000 + 5,000 Frag", Location = "Tiki Outpost" },
 }
 
--- ============================================================================
--- 3. HELPERS & RELIABLE MOVEMENT + PASS-BY DAMAGE ENGINE
--- ============================================================================
-local Engine = {}
+local BloxFruitsSwords = {
+	{ Name = "Cutlass", Rarity = "Common", Source = "Starter Island" },
+	{ Name = "Katana", Rarity = "Common", Source = "Starter Island" },
+	{ Name = "Dual Katana", Rarity = "Uncommon", Source = "Pirate Village" },
+	{ Name = "Saber", Rarity = "Rare", Source = "Jungle" },
+	{ Name = "Bisento", Rarity = "Rare", Source = "Marine Fortress" },
+	{ Name = "Pole (1st Form)", Rarity = "Rare", Source = "Upper Skylands" },
+	{ Name = "Rengoku", Rarity = "Legendary", Source = "Hot and Cold" },
+	{ Name = "Midnight Blade", Rarity = "Legendary", Source = "Graveyard Island" },
+	{ Name = "Wando / Shisui / Saddi", Rarity = "Legendary", Source = "Legendary Sword Dealer" },
+	{ Name = "Dragon Trident", Rarity = "Legendary", Source = "Tide Keeper" },
+	{ Name = "Yama", Rarity = "Mythical", Source = "Haunted Castle" },
+	{ Name = "Tushita", Rarity = "Mythical", Source = "Floating Turtle" },
+	{ Name = "Cursed Dual Katana (CDK)", Rarity = "Mythical", Source = "Haunted Castle Puzzle" },
+	{ Name = "True Triple Katana (TTK)", Rarity = "Mythical", Source = "Sea 2 Legendary Swords" },
+	{ Name = "Shark Anchor", Rarity = "Mythical", Source = "Tiki Outpost / Leviathan" },
+}
 
-local function ScanRemotes()
-    local now = os.clock()
-    if now - LastRemoteScan < 5 and CommF then return end
-    LastRemoteScan = now
-    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-    if remotes then
-        CommF = remotes:FindFirstChild("CommF_") or remotes:FindFirstChild("CommF") or CommF
-    end
-    HitRemotes = {}
-    for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-        if obj.Name == "CommF_" or obj.Name == "CommF" then
-            CommF = CommF or obj
-        elseif obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-            local n = obj.Name:lower()
-            if n:find("validator", 1, true) or n:find("combat", 1, true) or n:find("hit", 1, true) or n:find("register", 1, true) then
-                table.insert(HitRemotes, obj)
-            end
-        end
-    end
+local BloxFruitsCatalog = {
+	{ Name = "Rocket", Rarity = "Common", Beli = 5000, Note = "Starter / Spinner" },
+	{ Name = "Spin", Rarity = "Common", Beli = 7500, Note = "Starter / Spinner" },
+	{ Name = "Blade / Chop", Rarity = "Common", Beli = 30000, Note = "Sword Immunity" },
+	{ Name = "Spring", Rarity = "Common", Beli = 60000, Note = "Bounce Mobility" },
+	{ Name = "Bomb", Rarity = "Common", Beli = 80000, Note = "Explosive AoE" },
+	{ Name = "Smoke", Rarity = "Uncommon", Beli = 250000, Note = "Logia Grind" },
+	{ Name = "Spike", Rarity = "Uncommon", Beli = 180000, Note = "Close Range" },
+	{ Name = "Flame", Rarity = "Uncommon", Beli = 250000, Note = "Logia + Fire AoE" },
+	{ Name = "Falcon", Rarity = "Uncommon", Beli = 300000, Note = "Flight Mobility" },
+	{ Name = "Ice", Rarity = "Rare", Beli = 750000, Note = "Logia + Water Walk" },
+	{ Name = "Sand", Rarity = "Rare", Beli = 850000, Note = "Logia Grind" },
+	{ Name = "Dark", Rarity = "Rare", Beli = 950000, Note = "Logia + Stun" },
+	{ Name = "Diamond", Rarity = "Rare", Beli = 1000000, Note = "Defense Reduction" },
+	{ Name = "Light", Rarity = "Rare", Beli = 1100000, Note = "Fastest Sea 1 Grind & Flight" },
+	{ Name = "Rubber", Rarity = "Rare", Beli = 1200000, Note = "Lightning Immunity" },
+	{ Name = "Magma", Rarity = "Rare", Beli = 1300000, Note = "Highest Awakened Damage & Water Walk" },
+	{ Name = "Ghost / Revive", Rarity = "Rare", Beli = 1275000, Note = "Second Life" },
+	{ Name = "Quake", Rarity = "Legendary", Beli = 1500000, Note = "High AoE Damage" },
+	{ Name = "Buddha", Rarity = "Legendary", Beli = 1200000, Note = "Best Overall Grinding Transformation" },
+	{ Name = "Love", Rarity = "Legendary", Beli = 1300000, Note = "Mobility / Flight" },
+	{ Name = "Spider", Rarity = "Legendary", Beli = 1500000, Note = "Awakened Mobility" },
+	{ Name = "Sound", Rarity = "Legendary", Beli = 1700000, Note = "Rhythm AoE" },
+	{ Name = "Phoenix", Rarity = "Legendary", Beli = 1800000, Note = "Healing + Flight" },
+	{ Name = "Portal", Rarity = "Legendary", Beli = 1900000, Note = "Instant Island Teleport" },
+	{ Name = "Rumble", Rarity = "Legendary", Beli = 2100000, Note = "Lightning Dash" },
+	{ Name = "Pain", Rarity = "Legendary", Beli = 2300000, Note = "Long Range" },
+	{ Name = "Blizzard", Rarity = "Legendary", Beli = 2400000, Note = "Snowstorm AoE" },
+	{ Name = "Gravity", Rarity = "Legendary", Beli = 2500000, Note = "Meteor AoE" },
+	{ Name = "Mammoth", Rarity = "Mythical", Beli = 2700000, Note = "Stampede Grinding" },
+	{ Name = "T-Rex", Rarity = "Mythical", Beli = 2700000, Note = "Fury AoE" },
+	{ Name = "Dough", Rarity = "Mythical", Beli = 2800000, Note = "Awakened Combo & Grind" },
+	{ Name = "Shadow", Rarity = "Mythical", Beli = 2900000, Note = "Nightmare AoE" },
+	{ Name = "Venom", Rarity = "Mythical", Beli = 3000000, Note = "Poison DoT Grinding" },
+	{ Name = "Control", Rarity = "Mythical", Beli = 3200000, Note = "Room Domain" },
+	{ Name = "Spirit", Rarity = "Mythical", Beli = 3400000, Note = "Soul Buddies" },
+	{ Name = "Leopard / Tiger", Rarity = "Mythical", Beli = 5000000, Note = "Beast Mobility" },
+	{ Name = "Gas", Rarity = "Mythical", Beli = 3200000, Note = "Elemental AoE" },
+	{ Name = "Yeti", Rarity = "Mythical", Beli = 5000000, Note = "Ice Beast" },
+	{ Name = "Dragon", Rarity = "Mythical", Beli = 15000000, Note = "Endgame Transformation" },
+	{ Name = "Kitsune", Rarity = "Mythical", Beli = 8000000, Note = "Tails & Speed" },
+}
+
+local function GetCharacter()
+	local char = LocalPlayer.Character
+	if not char then return nil, nil, nil end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum or hum.Health <= 0 then return nil, nil, nil end
+	return char, hrp, hum
 end
 
-function Engine.InvokeCommF(...)
-    ScanRemotes()
-    local rf = CommF
-    if not rf then return nil end
-    local args = table.pack(...)
-    local ok, res = pcall(function()
-        if rf:IsA("RemoteFunction") then
-            return rf:InvokeServer(table.unpack(args, 1, args.n))
-        elseif rf:IsA("RemoteEvent") then
-            rf:FireServer(table.unpack(args, 1, args.n))
-        end
-    end)
-    if ok then return res end
-    return nil
+local function GetPlayerLevel()
+	local lv = 1
+	pcall(function()
+		local data = LocalPlayer:FindFirstChild("Data")
+		if data and data:FindFirstChild("Level") then
+			lv = tonumber(data.Level.Value) or lv
+			return
+		end
+		local ls = LocalPlayer:FindFirstChild("leaderstats")
+		if ls then
+			local lStat = ls:FindFirstChild("Level") or ls:FindFirstChild("Lv")
+			if lStat then
+				lv = tonumber(lStat.Value) or lv
+			end
+		end
+	end)
+	return lv
 end
 
-function Engine.CommFAsync(...)
-    local args = table.pack(...)
-    task.spawn(function()
-        Engine.InvokeCommF(table.unpack(args, 1, args.n))
-    end)
+local function GetQuestForLevel(level)
+	local chosen = BloxFruitsQuests[1]
+	for _, entry in ipairs(BloxFruitsQuests) do
+		if level >= entry.MinLevel then
+			chosen = entry
+		end
+	end
+	return chosen
 end
 
-function Engine.GetCharParts(model)
-    if not model or not model.Parent then return nil, nil, nil end
-    local hrp = model:FindFirstChild("HumanoidRootPart")
-    local hum = model:FindFirstChildOfClass("Humanoid")
-    if not hrp or not hum or hum.Health <= 0 then return nil, nil, nil end
-    return model, hrp, hum
+local function IsQuestTrackerVisible()
+	local visible = false
+	pcall(function()
+		for _, obj in ipairs(PlayerGui:GetDescendants()) do
+			if obj:IsA("GuiObject") and obj.Visible then
+				local lowerName = string.lower(obj.Name)
+				if (string.find(lowerName, "quest") or string.find(lowerName, "mission"))
+					and obj.AbsoluteSize.X > 50 and obj.AbsoluteSize.Y > 35 then
+					visible = true
+					break
+				end
+			end
+		end
+	end)
+	return visible
 end
 
-function Engine.GetLocalParts()
-    return Engine.GetCharParts(LocalPlayer.Character)
+local function ProcessSmartLevelQuest(hrp, questData)
+	if not questData then return end
+	local questKey = tostring(questData.Id) .. "_" .. tostring(questData.QuestArg) .. "_" .. tostring(questData.QuestIndex)
+
+	if Runtime.CurrentQuestId ~= questKey then
+		Runtime.CurrentQuestId = questKey
+		Runtime.QuestClaimedOnce = false
+		Runtime.QuestActive = false
+	end
+
+	local guiShowing = IsQuestTrackerVisible()
+
+	if Runtime.QuestClaimedOnce then
+		local elapsed = os.clock() - Runtime.QuestClaimTimestamp
+		if elapsed > 4 and not guiShowing then
+			Runtime.QuestClaimedOnce = false
+			Runtime.QuestActive = false
+		else
+			Runtime.QuestActive = true
+			return
+		end
+	end
+
+	if not Runtime.QuestClaimedOnce then
+		Runtime.QuestClaimedOnce = true
+		Runtime.QuestClaimTimestamp = os.clock()
+		Runtime.QuestActive = true
+
+		pcall(function()
+			if questData.QuestPos then
+				hrp.CFrame = CFrame.new(questData.QuestPos + Vector3.new(0, 4, 0))
+				task.wait(0.12)
+			end
+			local remotes = ReplicatedStorage:FindFirstChild("Remotes") or ReplicatedStorage
+			for _, rem in ipairs(remotes:GetDescendants()) do
+				if rem:IsA("RemoteEvent") then
+					local rn = string.lower(rem.Name)
+					if string.find(rn, "quest") or string.find(rn, "commf") then
+						pcall(function()
+							rem:FireServer("StartQuest", questData.QuestArg, questData.QuestIndex)
+						end)
+					end
+				elseif rem:IsA("RemoteFunction") then
+					local rn = string.lower(rem.Name)
+					if string.find(rn, "quest") or string.find(rn, "commf") then
+						pcall(function()
+							rem:InvokeServer("StartQuest", questData.QuestArg, questData.QuestIndex)
+						end)
+					end
+				end
+			end
+		end)
+	end
 end
 
-function Engine.GetPlayerLevel()
-    local ls = LocalPlayer:FindFirstChild("leaderstats")
-    local lv = ls and ls:FindFirstChild("Level")
-    if lv and tonumber(lv.Value) then return tonumber(lv.Value) end
-    local data = LocalPlayer:FindFirstChild("Data")
-    local dl = data and data:FindFirstChild("Level")
-    if dl and tonumber(dl.Value) then return tonumber(dl.Value) end
-    return 1
+local function MoveSmoothlyTo(hrp, targetCFrame)
+	if not hrp then return end
+	pcall(function()
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		local currentPos = hrp.Position
+		local goalPos = targetCFrame.Position
+		local dist = (goalPos - currentPos).Magnitude
+		if dist <= 6 then
+			hrp.CFrame = targetCFrame
+			return
+		end
+		local stepDist = math.min(dist, Config.TweenSpeed * 0.03)
+		local nextPos = currentPos:Lerp(goalPos, math.clamp(stepDist / math.max(dist, 0.001), 0, 1))
+		hrp.CFrame = CFrame.lookAt(nextPos, goalPos)
+	end)
 end
 
-function Engine.GetQuestForLevel(level)
-    for _, q in ipairs(LevelQuests) do
-        if level >= q.MinLv and level <= q.MaxLv then
-            if CurrentSea == "Unknown" or q.Sea == CurrentSea then
-                return q
-            end
-        end
-    end
-    return nil
+local function UpdateWaterWalk(hrp)
+	if not Config.WalkOnWater or not hrp then
+		if Runtime.WaterPart then
+			Runtime.WaterPart.Parent = nil
+		end
+		return
+	end
+	pcall(function()
+		if not Runtime.WaterPart then
+			local p = Instance.new("Part")
+			p.Name = "AdamHubWaterWalkPart"
+			p.Size = Vector3.new(28, 1, 28)
+			p.Anchored = true
+			p.CanCollide = true
+			p.Transparency = 1
+			p.Parent = workspace
+			Runtime.WaterPart = p
+		end
+		Runtime.WaterPart.Parent = workspace
+		Runtime.WaterPart.Position = Vector3.new(hrp.Position.X, -0.5, hrp.Position.Z)
+	end)
 end
 
-function Engine.QuestActive()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    local main = pg and pg:FindFirstChild("Main")
-    local qf = main and main:FindFirstChild("Quest")
-    return qf ~= nil and qf.Visible == true
+local function EquipPreferredTool(char)
+	if not char then return nil end
+	local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+	if not backpack then return nil end
+
+	local equipped = char:FindFirstChildOfClass("Tool")
+	if equipped then return equipped end
+
+	local mode = string.lower(Config.SelectedWeapon or "Melee")
+	local preferredKeywords = {}
+	if mode == "sword" then
+		preferredKeywords = {"sword", "katana", "saber", "cutlass", "bisento", "trident", "yama", "tushita", "cdk", "anchor"}
+	elseif mode == "blox fruit" or mode == "fruit" then
+		preferredKeywords = {"fruit", "buddha", "light", "magma", "dough", "ice", "flame", "kitsune", "dragon", "mammoth", "trex", "gas", "yeti"}
+	elseif mode == "gun" then
+		preferredKeywords = {"gun", "pistol", "musket", "flintlock", "kabucha", "bow", "guitar"}
+	end
+
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") then
+			local tn = string.lower(tool.Name)
+			for _, kw in ipairs(preferredKeywords) do
+				if string.find(tn, kw) then
+					tool.Parent = char
+					return tool
+				end
+			end
+		end
+	end
+
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") then
+			tool.Parent = char
+			return tool
+		end
+	end
+	return nil
 end
 
-function Engine.FindMobSpawn(mobName, fromPos)
-    local origin = workspace:FindFirstChild("_WorldOrigin")
-    local spawns = origin and origin:FindFirstChild("EnemySpawns")
-    if spawns then
-        local key = mobName:lower()
-        local best, bestD = nil, math.huge
-        for _, s in ipairs(spawns:GetChildren()) do
-            if s:IsA("PVInstance") and s.Name:lower():find(key, 1, true) then
-                local p = s:GetPivot().Position
-                local d = (p - fromPos).Magnitude
-                if d < bestD then best, bestD = p, d end
-            end
-        end
-        if best then return best end
-    end
-    local enemies = workspace:FindFirstChild("Enemies")
-    if enemies then
-        local key = mobName:lower()
-        for _, mob in ipairs(enemies:GetChildren()) do
-            if mob.Name:lower():find(key, 1, true) then
-                local _, hrp = Engine.GetCharParts(mob)
-                if hrp then return hrp.Position end
-            end
-        end
-    end
-    return nil
+local function IsValidEnemy(model, part, hum)
+	if not model or not model.Parent or model == LocalPlayer.Character then return false end
+	if not part or not part.Parent then return false end
+	if not hum or not hum.Parent or hum.Health <= 0 then return false end
+	return true
 end
 
-function Engine.EquipWeaponByCategory(category)
-    local char = LocalPlayer.Character
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    if not char or not backpack then return nil end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local cat = tostring(category or ""):lower()
+local function FindBestEnemy(hrpPos, nameFilter, bossOnly)
+	if IsValidEnemy(Runtime.LockedTarget.Model, Runtime.LockedTarget.Part, Runtime.LockedTarget.Humanoid) then
+		return Runtime.LockedTarget.Model, Runtime.LockedTarget.Part, Runtime.LockedTarget.Humanoid
+	end
 
-    for _, tool in ipairs(char:GetChildren()) do
-        if tool:IsA("Tool") and tostring(tool.ToolTip or ""):lower():find(cat, 1, true) then
-            return tool
-        end
-    end
-    for _, tool in ipairs(backpack:GetChildren()) do
-        if tool:IsA("Tool") and tostring(tool.ToolTip or ""):lower():find(cat, 1, true) then
-            if hum then pcall(function() hum:EquipTool(tool) end) end
-            return tool
-        end
-    end
-    local held = char:FindFirstChildOfClass("Tool")
-    if held then return held end
-    local first = backpack:FindFirstChildOfClass("Tool")
-    if first and hum then
-        pcall(function() hum:EquipTool(first) end)
-        return first
-    end
-    return nil
+	Runtime.LockedTarget = { Model = nil, Part = nil, Humanoid = nil }
+
+	local enemiesFolder = workspace:FindFirstChild("Enemies")
+	local searchContainers = {}
+	if enemiesFolder then
+		table.insert(searchContainers, enemiesFolder)
+	end
+	table.insert(searchContainers, workspace)
+
+	local bestMob, bestPart, bestHum, bestDist = nil, nil, nil, math.huge
+	local lowerFilter = nameFilter and string.lower(nameFilter) or ""
+
+	for _, container in ipairs(searchContainers) do
+		for _, obj in ipairs(container:GetChildren()) do
+			if obj:IsA("Model") and obj ~= LocalPlayer.Character then
+				local hum = obj:FindFirstChildOfClass("Humanoid")
+				local part = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
+				if hum and hum.Health > 0 and part then
+					local mNameLower = string.lower(obj.Name)
+					local isBoss = string.find(mNameLower, "king") or string.find(mNameLower, "admiral")
+						or string.find(mNameLower, "lord") or string.find(mNameLower, "bobby")
+						or string.find(mNameLower, "swan") or string.find(mNameLower, "prince")
+						or string.find(mNameLower, "dough") or string.find(mNameLower, "indra")
+						or string.find(mNameLower, "tyrant")
+
+					local matchesFilter = (lowerFilter == "" or string.find(mNameLower, lowerFilter))
+					if bossOnly then
+						matchesFilter = isBoss and (lowerFilter == "" or string.find(mNameLower, lowerFilter))
+					end
+
+					if matchesFilter then
+						local dist = (part.Position - hrpPos).Magnitude
+						if dist < bestDist then
+							bestDist = dist
+							bestMob = obj
+							bestPart = part
+							bestHum = hum
+						end
+					end
+				end
+			end
+		end
+		if bestMob and container == enemiesFolder then
+			break
+		end
+	end
+
+	if bestMob then
+		Runtime.LockedTarget = { Model = bestMob, Part = bestPart, Humanoid = bestHum }
+	end
+
+	return bestMob, bestPart, bestHum
 end
 
-function Engine.StopTween()
-    if ActiveTween then
-        pcall(function() ActiveTween:Cancel() end)
-        ActiveTween = nil
-        ActiveTweenGoalPos = nil
-    end
+local function PullNearbyEnemies(centerPart, filterName)
+	if not Config.BringMobs or not centerPart then return end
+	local enemiesFolder = workspace:FindFirstChild("Enemies")
+	if not enemiesFolder then return end
+	local lowerFilter = filterName and string.lower(filterName) or ""
+
+	pcall(function()
+		for _, mob in ipairs(enemiesFolder:GetChildren()) do
+			if mob:IsA("Model") and mob ~= LocalPlayer.Character and mob ~= Runtime.LockedTarget.Model then
+				local hum = mob:FindFirstChildOfClass("Humanoid")
+				local part = mob:FindFirstChild("HumanoidRootPart")
+				if hum and hum.Health > 0 and part then
+					if lowerFilter == "" or string.find(string.lower(mob.Name), lowerFilter) then
+						local d = (part.Position - centerPart.Position).Magnitude
+						if d <= 55 then
+							part.CFrame = centerPart.CFrame * CFrame.new(math.random(-4, 4), 0, math.random(-4, 4))
+							part.AssemblyLinearVelocity = Vector3.zero
+						end
+					end
+				end
+			end
+		end
+	end)
 end
 
--- Moves reliably toward target: unblocks any sit/anchor/platform states,
--- runs smooth linear CFrame tween, and steps directly toward target if stalled.
-function Engine.MoveTo(hrp, targetCFrame, allowLowY)
-    if not hrp or not hrp.Parent then return end
-    local char = hrp.Parent
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum then
-        hum.Sit = false
-        if hum.PlatformStand then hum.PlatformStand = false end
-        if hum:GetState() == Enum.HumanoidStateType.Seated then
-            hum:ChangeState(Enum.HumanoidStateType.Running)
-        end
-    end
-    hrp.Anchored = false
-    pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end)
+local SkillKeys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V }
+local SkillIndex = 1
 
-    local pos = targetCFrame.Position
-    if not allowLowY and pos.Y < 4 and math.abs(pos.X) < 70000 and math.abs(pos.Z) < 70000 then
-        pos = Vector3.new(pos.X, 4, pos.Z)
-    end
-    local finalCF = CFrame.lookAt(pos, pos + targetCFrame.LookVector)
-    local dist = (hrp.Position - pos).Magnitude
+local function ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
+	if not char or not hrp or not targetPart or not targetHum or targetHum.Health <= 0 then return end
+	local now = os.clock()
+	if (now - Runtime.LastAttackClock) < Config.AttackCooldown then return end
+	Runtime.LastAttackClock = now
 
-    if dist <= 4 then
-        Engine.StopTween()
-        hrp.CFrame = finalCF
-        Runtime.LastMovePos = hrp.Position
-        Runtime.LastMoveCheck = os.clock()
-        return
-    end
+	local dist = (targetPart.Position - hrp.Position).Magnitude
+	if dist > Config.AuraRange and not Config.RangedAuraDamage then return end
 
-    local now = os.clock()
-    if not Runtime.LastMovePos or now - Runtime.LastMoveCheck >= 0.35 then
-        local movedDist = Runtime.LastMovePos and (hrp.Position - Runtime.LastMovePos).Magnitude or 999
-        Runtime.LastMovePos = hrp.Position
-        Runtime.LastMoveCheck = now
-        if movedDist < 3 then
-            Engine.StopTween()
-            local stepDist = math.min(dist, math.max(Settings.TweenSpeed * 0.16, 24))
-            local dir = (pos - hrp.Position).Unit
-            local nextPos = hrp.Position + dir * stepDist
-            hrp.CFrame = CFrame.lookAt(nextPos, pos)
-            return
-        end
-    end
+	local tool = EquipPreferredTool(char)
+	pcall(function()
+		if tool then
+			tool:Activate()
+		end
+	end)
 
-    if ActiveTween and ActiveTweenGoalPos and (ActiveTweenGoalPos - pos).Magnitude <= 4 then
-        return
-    end
+	if Config.RangedAuraDamage and dist <= Config.AuraRange then
+		pcall(function()
+			if sethiddenproperty then
+				sethiddenproperty(LocalPlayer, "SimulationRadius", 1000)
+			end
+		end)
+	end
 
-    Engine.StopTween()
-    local speed = math.max(Settings.TweenSpeed, 80)
-    local t = math.clamp(dist / speed, 0.04, 45)
-    ActiveTweenGoalPos = pos
-    local tw = TweenService:Create(hrp, TweenInfo.new(t, Enum.EasingStyle.Linear), { CFrame = finalCF })
-    ActiveTween = tw
-    tw:Play()
+	if Config.FastAttack then
+		pcall(function()
+			local center = Camera and Camera.ViewportSize or Vector2.new(800, 450)
+			VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, true, game, 1)
+			task.wait(0.015)
+			VirtualInputManager:SendMouseButtonEvent(center.X * 0.5, center.Y * 0.5, 0, false, game, 1)
+		end)
+	end
+
+	if Config.AutoSkills and (now - Runtime.LastSkillClock) >= 0.45 then
+		Runtime.LastSkillClock = now
+		pcall(function()
+			local key = SkillKeys[SkillIndex]
+			SkillIndex = (SkillIndex % #SkillKeys) + 1
+			VirtualInputManager:SendKeyEvent(true, key, false, game)
+			task.wait(0.02)
+			VirtualInputManager:SendKeyEvent(false, key, false, game)
+		end)
+	end
 end
 
-function Engine.CollectEnemies(originPos, maxDist, filterFn)
-    local folder = workspace:FindFirstChild("Enemies")
-    local results = {}
-    if not folder then return results end
-    for _, mob in ipairs(folder:GetChildren()) do
-        local m, hrp, hum = Engine.GetCharParts(mob)
-        if m and (not filterFn or filterFn(m)) then
-            local d = (hrp.Position - originPos).Magnitude
-            if d <= maxDist then
-                table.insert(results, { Model = m, HRP = hrp, Humanoid = hum, Distance = d })
-            end
-        end
-    end
-    table.sort(results, function(a, b) return a.Distance < b.Distance end)
-    return results
+local oldGui = PlayerGui:FindFirstChild("AdamHubBloxFruitsSuite")
+if oldGui then
+	oldGui:Destroy()
 end
 
--- ============================================================================
--- 4. FLY ABOVE TARGET & PASS-BY / LONG REACH DIRECT DAMAGE
--- ============================================================================
-local VirtualInputManager = nil
-pcall(function()
-    VirtualInputManager = game:GetService("VirtualInputManager")
-end)
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AdamHubBloxFruitsSuite"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
 
-local function EnsureCombatTool()
-    local char = LocalPlayer.Character
-    if not char then return nil end
-    local tool = char:FindFirstChildOfClass("Tool")
-    if tool then return tool end
-    return Engine.EquipWeaponByCategory(Settings.SelectWeapon)
-end
-
-local function TriggerWeaponStrike(targetHRP)
-    local tool = EnsureCombatTool()
-    if not tool then return nil end
-
-    pcall(function()
-        if tool:GetAttribute("Cooldown") then
-            tool:SetAttribute("Cooldown", 0)
-        end
-    end)
-
-    pcall(function() tool:Activate() end)
-
-    if VirtualInputManager then
-        pcall(function()
-            local cam = workspace.CurrentCamera
-            local vp = cam and cam.ViewportSize or Vector2.new(800, 450)
-            local x, y = math.floor(vp.X * 0.72), math.floor(vp.Y * 0.62)
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
-        end)
-    end
-
-    if targetHRP and targetHRP.Parent then
-        pcall(function()
-            local char = LocalPlayer.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            if hrp and (hrp.Position - targetHRP.Position).Magnitude <= 95 then
-                local lookAtPos = Vector3.new(targetHRP.Position.X, hrp.Position.Y, targetHRP.Position.Z)
-                if (lookAtPos - hrp.Position).Magnitude > 0.5 then
-                    hrp.CFrame = CFrame.lookAt(hrp.Position, lookAtPos)
-                end
-            end
-        end)
-    end
-
-    return tool
-end
-
-function Engine.ApplyDamageToTarget(targetModel, targetHRP)
-    if not targetHRP or not targetHRP.Parent then return end
-    TriggerWeaponStrike(targetHRP)
-end
-
-function Engine.StepPassByDamage(playerHRP, filterFn)
-    if not Settings.PassByDamage and not Settings.FastAttack then return end
-    if not playerHRP or not playerHRP.Parent then return end
-
-    local reach = Settings.PassByDamage and math.clamp(Settings.DamageReach or 65, 25, 130) or 40
-    local nearby = Engine.CollectEnemies(playerHRP.Position, reach, filterFn)
-
-    if #nearby > 0 then
-        local nearest = nearby[1]
-        TriggerWeaponStrike(nearest.HRP)
-        Runtime.AttacksExecuted += 1
-        return
-    end
-
-    if Settings.FastAttack then
-        TriggerWeaponStrike(nil)
-        Runtime.AttacksExecuted += 1
-    end
-end
-
-function Engine.ProcessCombatGroup(playerHRP, filterFn, statusLabel, modeKind)
-    local radius = math.max(Settings.MaxBringDistance or 550, 550)
-    if modeKind == "AutoRaid" or modeKind == "PirateRaid" or modeKind == "SeaEvent" then
-        radius = math.max(radius, 750)
-    end
-
-    local enemies = Engine.CollectEnemies(playerHRP.Position, radius, filterFn)
-    if #enemies == 0 then
-        Runtime.EnemiesGrouped = 0
-        Runtime.CurrentTargetModel = nil
-        Runtime.CurrentTargetName = "Searching..."
-        Runtime.StatusText = statusLabel .. " (No Target)"
-        return false
-    end
-
-    local primary = nil
-    if Runtime.CurrentTargetModel and Runtime.CurrentTargetModel.Parent then
-        local m, hrp, hum = Engine.GetCharParts(Runtime.CurrentTargetModel)
-        if m and (not filterFn or filterFn(m)) then
-            primary = { Model = m, HRP = hrp, Humanoid = hum, Distance = (hrp.Position - playerHRP.Position).Magnitude }
-        end
-    end
-    if not primary then
-        primary = enemies[1]
-        Runtime.CurrentTargetModel = primary.Model
-    end
-
-    Runtime.EnemiesGrouped = #enemies
-    Runtime.CurrentTargetName = primary.Model.Name
-    Runtime.StatusText = statusLabel .. " -> " .. primary.Model.Name
-
-    local mobPos = primary.HRP.Position
-    local hoverY = math.clamp(Settings.HoverHeight, 6, 18)
-    local abovePos = Vector3.new(mobPos.X, mobPos.Y + hoverY, mobPos.Z)
-    local distAbove = (playerHRP.Position - abovePos).Magnitude
-
-    if distAbove > 4.5 then
-        Engine.MoveTo(playerHRP, CFrame.lookAt(abovePos, mobPos), true)
-    else
-        Engine.StopTween()
-        playerHRP.CFrame = CFrame.lookAt(abovePos, mobPos)
-    end
-
-    Runtime.Engaged = os.clock()
-    if os.clock() - (Runtime.LastDamageTick or 0) >= math.max(Settings.AttackDelay or 0.14, 0.14) then
-        Runtime.LastDamageTick = os.clock()
-        Engine.ApplyDamageToTarget(primary.Model, primary.HRP)
-        Engine.StepPassByDamage(playerHRP, filterFn)
-    end
-
-    return true
-end
-
-function Engine.StepAutoLevel(hrp)
-    local lvl = Engine.GetPlayerLevel()
-    local q = Engine.GetQuestForLevel(lvl)
-
-    if not q then
-        return Engine.ProcessCombatGroup(hrp, nil, "Auto Farm Level [Lv." .. lvl .. "]", "Nearest")
-    end
-
-    if Settings.AutoQuest and not Engine.QuestActive() then
-        local dist = (hrp.Position - q.NpcPos.Position).Magnitude
-        Runtime.CurrentTargetName = q.QuestName
-        if dist > 10 then
-            Runtime.StatusText = "Quest NPC: " .. q.QuestName
-            Engine.MoveTo(hrp, q.NpcPos + Vector3.new(0, 4, 0), true)
-        else
-            Engine.StopTween()
-            Runtime.StatusText = "Taking quest " .. q.QuestName
-            if os.clock() - LastQuestCall > 2.5 then
-                LastQuestCall = os.clock()
-                Engine.CommFAsync("StartQuest", q.QuestName, q.QuestLevel)
-            end
-        end
-        return true
-    end
-
-    local key = q.Mob:lower()
-    local function filter(m) return m.Name:lower():find(key, 1, true) ~= nil end
-    local near = Engine.CollectEnemies(hrp.Position, math.max(Settings.MaxBringDistance or 550, 550), filter)
-
-    if #near == 0 then
-        local spawnPos = Engine.FindMobSpawn(q.Mob, hrp.Position)
-            or (q.MobPos and q.MobPos.Position) or q.NpcPos.Position
-        Runtime.CurrentTargetName = q.Mob
-        Runtime.StatusText = "Flying to " .. q.Mob .. " [Lv." .. lvl .. "]"
-        Engine.MoveTo(hrp, CFrame.new(spawnPos + Vector3.new(0, math.max(Settings.HoverHeight, 10), 0)), true)
-        return true
-    end
-
-    return Engine.ProcessCombatGroup(hrp, filter, "Auto Farm Level [Lv." .. lvl .. "]", "AutoLevel")
-end
-
--- ============================================================================
--- 5. CHEST / FRUIT / TELEPORT / HAKI / STATS
--- ============================================================================
-function Engine.GetChests()
-    local now = os.clock()
-    if now - LastChestScan >= 3 or #CachedChests == 0 then
-        LastChestScan = now
-        local found = {}
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            if obj:IsA("BasePart") and obj.Transparency < 1 and obj.Name:lower():find("chest", 1, true) then
-                table.insert(found, obj)
-            end
-        end
-        CachedChests = found
-    end
-    return CachedChests
-end
-
-function Engine.StepChestFarm(hrp)
-    local chests = Engine.GetChests()
-    local now = os.clock()
-    local best, shortest = nil, math.huge
-
-    for i = #chests, 1, -1 do
-        local c = chests[i]
-        if not c.Parent or c.Transparency >= 1 then
-            table.remove(chests, i)
-        else
-            local seen = ChestVisited[c]
-            if not seen or now - seen > 30 then
-                local d = (c.Position - hrp.Position).Magnitude
-                if d < shortest then best, shortest = c, d end
-            end
-        end
-    end
-
-    if not best then
-        Runtime.StatusText = "Auto Farm Chest (Scanning...)"
-        return
-    end
-
-    Runtime.CurrentTargetName = best.Name
-    Runtime.StatusText = "Auto Farm Chest (" .. math.floor(shortest) .. "m)"
-    local dest = best.CFrame + Vector3.new(0, 2, 0)
-    if Settings.AutoChestBypass then
-        Engine.StopTween()
-        hrp.CFrame = dest
-    else
-        Engine.MoveTo(hrp, dest, true)
-    end
-    if shortest <= 6 then
-        ChestVisited[best] = now
-        Runtime.ChestsCollected += 1
-    end
-end
-
-function Engine.GetFruitDisplayName(obj)
-    local attr = obj:GetAttribute("FruitName") or obj:GetAttribute("ItemName")
-    if type(attr) == "string" and #attr > 0 then return attr end
-    local v = obj:FindFirstChild("FruitName") or obj:FindFirstChild("ItemName")
-    if v and v:IsA("ValueBase") and tostring(v.Value) ~= "" then return tostring(v.Value) end
-    return tostring(obj.Name)
-end
-
-function Engine.FindDroppedFruits()
-    local found = {}
-    for _, obj in ipairs(workspace:GetChildren()) do
-        if obj.Name:lower():find("fruit", 1, true) or obj:GetAttribute("IsFruit") == true then
-            local part = nil
-            if obj:IsA("BasePart") then
-                part = obj
-            elseif obj:IsA("Model") or obj:IsA("Tool") then
-                part = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
-            end
-            if part then
-                table.insert(found, { Object = obj, Part = part, Name = Engine.GetFruitDisplayName(obj) })
-            end
-        end
-    end
-    return found
-end
-
-function Engine.StepFruitCollect(hrp)
-    local fruits = Engine.FindDroppedFruits()
-    if #fruits == 0 then
-        Runtime.StatusText = "Auto Collect Fruits (None on Map)"
-        return false
-    end
-    table.sort(fruits, function(a, b)
-        return (a.Part.Position - hrp.Position).Magnitude < (b.Part.Position - hrp.Position).Magnitude
-    end)
-    local t = fruits[1]
-    local dist = (t.Part.Position - hrp.Position).Magnitude
-    Runtime.CurrentTargetName = t.Name
-    Runtime.StatusText = "Collecting: " .. t.Name .. " (" .. math.floor(dist) .. "m)"
-    if dist <= 6 then
-        Engine.StopTween()
-        hrp.CFrame = t.Part.CFrame + Vector3.new(0, 1.5, 0)
-    else
-        Engine.MoveTo(hrp, t.Part.CFrame + Vector3.new(0, 2, 0), true)
-    end
-    return true
-end
-
-function Engine.StepFruitActions()
-    local now = os.clock()
-    if now - LastFruitAction < 3 then return end
-    LastFruitAction = now
-
-    if Settings.AutoStoreFruits then
-        for _, container in ipairs({ LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }) do
-            if container then
-                for _, tool in ipairs(container:GetChildren()) do
-                    if tool:IsA("Tool") and tool.Name:lower():find("fruit", 1, true) then
-                        local key = tool:GetAttribute("OriginalName") or (tool.Name:gsub("%s*Fruit$", ""))
-                        Engine.CommFAsync("StoreFruit", key, tool)
-                    end
-                end
-            end
-        end
-    end
-    if Settings.AutoRandomFruit then
-        Engine.CommFAsync("Cousin", "Buy")
-    end
-end
-
-function Engine.StepTeleport(hrp)
-    local target = Runtime.TeleportTarget
-    if not target then return false end
-    local dist = (hrp.Position - target.Position).Magnitude
-    if dist <= 10 then
-        Engine.StopTween()
-        Runtime.StatusText = "Arrived: " .. tostring(Runtime.TeleportName)
-        Runtime.TeleportTarget = nil
-        return false
-    end
-    Runtime.CurrentTargetName = tostring(Runtime.TeleportName)
-    Runtime.StatusText = "Flying to " .. tostring(Runtime.TeleportName) .. " (" .. math.floor(dist) .. "m)"
-    Engine.MoveTo(hrp, target, true)
-    return true
-end
-
-function Engine.StepHakiAndStats()
-    local now = os.clock()
-
-    if Settings.AutoBusoHaki and now - LastHakiCheck >= 6 then
-        LastHakiCheck = now
-        local char = LocalPlayer.Character
-        if char and not char:FindFirstChild("HasBuso") then
-            Engine.CommFAsync("Buso")
-        end
-    end
-    if Settings.AutoKenHaki and now - LastKenCheck >= 10 then
-        LastKenCheck = now
-        Engine.CommFAsync("Ken", true)
-    end
-
-    if now - LastStatCheck >= 1.5 then
-        LastStatCheck = now
-        local data = LocalPlayer:FindFirstChild("Data")
-        local ptsObj = data and data:FindFirstChild("Points")
-        local points = ptsObj and tonumber(ptsObj.Value) or 0
-        if points > 0 then
-            local statMap = {
-                { Settings.AutoStatsMelee, "Melee" },
-                { Settings.AutoStatsDefense, "Defense" },
-                { Settings.AutoStatsSword, "Sword" },
-                { Settings.AutoStatsGun, "Gun" },
-                { Settings.AutoStatsFruit, "Demon Fruit" },
-            }
-            for _, item in ipairs(statMap) do
-                if item[1] and points > 0 then
-                    Engine.CommFAsync("AddPoint", item[2], 1)
-                    points -= 1
-                end
-            end
-        end
-    end
-end
-
-function Engine.StepRaidHelpers()
-    local now = os.clock()
-    if now - LastRaidAction < 4 then return end
-    LastRaidAction = now
-    if Settings.AutoBuyChip then
-        Engine.CommFAsync("RaidsNpc", "Select", Settings.SelectedRaidChip)
-    end
-    if Settings.AutoAwaken then
-        Engine.CommFAsync("Awakener", "Check")
-        Engine.CommFAsync("Awakener", "Awaken")
-    end
-end
-
-function Engine.StepEventHelpers()
-    local now = os.clock()
-    if now - LastEventAction < 8 then return end
-    LastEventAction = now
-    if Settings.AutoEliteHunter then
-        Engine.CommFAsync("EliteHunter")
-    end
-end
-
--- ============================================================================
--- 6. ESP / LOCAL PLAYER
--- ============================================================================
-function Engine.UpdateESP()
-    if not Runtime.ESPFolder then
-        local folder = Instance.new("Folder")
-        folder.Name = "BFCHubESP"
-        folder.Parent = GetUIParent()
-        Runtime.ESPFolder = folder
-    end
-    for _, child in ipairs(Runtime.ESPFolder:GetChildren()) do child:Destroy() end
-
-    local function tag(part, text, color)
-        if not part then return end
-        local bb = Instance.new("BillboardGui")
-        bb.Adornee = part
-        bb.Size = UDim2.new(0, 150, 0, 28)
-        bb.StudsOffset = Vector3.new(0, 3, 0)
-        bb.AlwaysOnTop = true
-        bb.Parent = Runtime.ESPFolder
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, 0, 1, 0)
-        lbl.BackgroundTransparency = 1
-        lbl.Text = text
-        lbl.TextColor3 = color
-        lbl.TextStrokeTransparency = 0.3
-        lbl.Font = Enum.Font.GothamBold
-        lbl.TextSize = 12
-        lbl.Parent = bb
-    end
-
-    if Settings.ESPPlayers then
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("Head") then
-                tag(plr.Character.Head, plr.Name, Color3.fromRGB(235, 95, 110))
-            end
-        end
-    end
-    if Settings.ESPFruits then
-        for _, f in ipairs(Engine.FindDroppedFruits()) do
-            tag(f.Part, "[" .. f.Name .. "]", Color3.fromRGB(205, 125, 255))
-        end
-    end
-    if Settings.ESPChestsEnabled then
-        for _, c in ipairs(Engine.GetChests()) do
-            if c.Parent then tag(c, "[Chest]", Color3.fromRGB(95, 220, 160)) end
-        end
-    end
-    if Settings.ESPMonsters then
-        local enemies = workspace:FindFirstChild("Enemies")
-        if enemies then
-            for _, mob in ipairs(enemies:GetChildren()) do
-                local head = mob:FindFirstChild("Head")
-                if head then tag(head, mob.Name, Color3.fromRGB(255, 185, 85)) end
-            end
-        end
-    end
-end
-
-function Engine.EnsureWaterPlatform(hrp)
-    if not WaterPlatform or not WaterPlatform.Parent then
-        local part = Instance.new("Part")
-        part.Name = "BFC_WaterWalkPart"
-        part.Size = Vector3.new(24, 1, 24)
-        part.Anchored = true
-        part.CanCollide = true
-        part.Transparency = 1
-        part.Parent = workspace
-        WaterPlatform = part
-    end
-    local y = hrp.Position.Y
-    if y <= 8 and y >= -25 then
-        WaterPlatform.CFrame = CFrame.new(hrp.Position.X, -1.6, hrp.Position.Z)
-    else
-        WaterPlatform.CFrame = CFrame.new(0, -500, 0)
-    end
-end
-
-function Engine.RestoreLocalPlayerMods(char, hum)
-    if hum then
-        if SavedWalkSpeed ~= nil then hum.WalkSpeed = SavedWalkSpeed SavedWalkSpeed = nil end
-        if SavedJumpPower ~= nil then hum.JumpPower = SavedJumpPower SavedJumpPower = nil end
-    end
-    if char then
-        local hrp = char:FindFirstChild("HumanoidRootPart")
-        if hrp then hrp.Anchored = false end
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-                part.CanCollide = true
-            end
-        end
-    end
-    if WaterPlatform then
-        pcall(function() WaterPlatform:Destroy() end)
-        WaterPlatform = nil
-    end
-end
-
-function Engine.StepSteppedPhysics()
-    if not Runtime.Running then return end
-    local char = LocalPlayer.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-
-    if Settings.WalkSpeedEnabled and hum then
-        if SavedWalkSpeed == nil then SavedWalkSpeed = hum.WalkSpeed end
-        hum.WalkSpeed = Settings.WalkSpeedValue
-    elseif hum and SavedWalkSpeed ~= nil then
-        hum.WalkSpeed = SavedWalkSpeed
-        SavedWalkSpeed = nil
-    end
-
-    if Settings.JumpPowerEnabled and hum then
-        if SavedJumpPower == nil then SavedJumpPower = hum.JumpPower end
-        hum.UseJumpPower = true
-        hum.JumpPower = Settings.JumpPowerValue
-    elseif hum and SavedJumpPower ~= nil then
-        hum.JumpPower = SavedJumpPower
-        SavedJumpPower = nil
-    end
-
-    if Settings.InfiniteEnergy then
-        local e = char:FindFirstChild("Energy")
-        if e and e:IsA("NumberValue") then e.Value = e.MaxValue or 1000 end
-    end
-
-    if Settings.WaterWalk and hrp then
-        Engine.EnsureWaterPlatform(hrp)
-    elseif WaterPlatform then
-        WaterPlatform.CFrame = CFrame.new(0, -500, 0)
-    end
-
-    if Settings.NoClip then
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then part.CanCollide = false end
-        end
-    end
-end
-
--- ============================================================================
--- 7. UI WITH TOP AR / EN TOGGLE
--- ============================================================================
-local UI = {}
+local UIScaleObj = Instance.new("UIScale")
+UIScaleObj.Scale = Config.UIScale
+UIScaleObj.Parent = ScreenGui
 
 local Palette = {
-    BgMain = Color3.fromRGB(16, 15, 22),
-    BgSidebar = Color3.fromRGB(21, 19, 29),
-    BgCard = Color3.fromRGB(28, 25, 38),
-    BgCardHover = Color3.fromRGB(36, 32, 49),
-    Accent = Color3.fromRGB(130, 82, 235),
-    AccentRed = Color3.fromRGB(210, 62, 88),
-    TextPrimary = Color3.fromRGB(242, 240, 248),
-    TextMuted = Color3.fromRGB(156, 150, 175),
-    Border = Color3.fromRGB(48, 43, 66),
-    ToggleOff = Color3.fromRGB(52, 48, 68),
+	SidebarBg = Color3.fromRGB(16, 17, 21),
+	MainBg = Color3.fromRGB(22, 24, 29),
+	CardBg = Color3.fromRGB(30, 33, 40),
+	Border = Color3.fromRGB(52, 56, 66),
+	TextPrimary = Color3.fromRGB(240, 242, 246),
+	TextSecondary = Color3.fromRGB(155, 162, 175),
+	AccentBlue = Color3.fromRGB(59, 130, 246),
+	ToggleOn = Color3.fromRGB(59, 130, 246),
+	ToggleOff = Color3.fromRGB(58, 62, 72),
+	KnobColor = Color3.fromRGB(255, 255, 255),
 }
 
-local TabDefinitions = {
-    { Name = "Tab Info And Status", Icon = "i" },
-    { Name = "Tab Farming", Icon = "F" },
-    { Name = "Tab Setting", Icon = "S" },
-    { Name = "Tab Fishing", Icon = "~" },
-    { Name = "Tab Quest And Item", Icon = "Q" },
-    { Name = "Tab Sea Event", Icon = "W" },
-    { Name = "Tab Mirage And Race", Icon = "M" },
-    { Name = "Tab Volcano Event", Icon = "V" },
-    { Name = "Tab Stats And Esp", Icon = "E" },
-    { Name = "Tab Fruit And Raid", Icon = "R" },
-    { Name = "Tab Local Player", Icon = "P" },
-    { Name = "Tab Teleport", Icon = "T" },
+local FloatButton = Instance.new("TextButton")
+FloatButton.Name = "AdamFloatingToggle"
+FloatButton.Size = UDim2.new(0, 56, 0, 56)
+FloatButton.Position = UDim2.new(0, 16, 0.42, 0)
+FloatButton.BackgroundColor3 = Palette.SidebarBg
+FloatButton.Text = "ADAM"
+FloatButton.TextColor3 = Palette.TextPrimary
+FloatButton.Font = Enum.Font.GothamBold
+FloatButton.TextSize = 13
+FloatButton.Active = true
+FloatButton.Draggable = true
+FloatButton.Parent = ScreenGui
+Instance.new("UICorner", FloatButton).CornerRadius = UDim.new(1, 0)
+
+local FloatStroke = Instance.new("UIStroke")
+FloatStroke.Color = Palette.AccentBlue
+FloatStroke.Thickness = 2
+FloatStroke.Parent = FloatButton
+
+local HubWindow = Instance.new("Frame")
+HubWindow.Name = "HubWindow"
+HubWindow.Size = UDim2.new(0, 540, 0, 330)
+HubWindow.Position = UDim2.new(0.5, -270, 0.5, -165)
+HubWindow.BackgroundColor3 = Palette.MainBg
+HubWindow.BackgroundTransparency = 0.05
+HubWindow.BorderSizePixel = 0
+HubWindow.Active = true
+HubWindow.Draggable = true
+HubWindow.Parent = ScreenGui
+Instance.new("UICorner", HubWindow).CornerRadius = UDim.new(0, 10)
+
+local WindowStroke = Instance.new("UIStroke")
+WindowStroke.Color = Palette.Border
+WindowStroke.Thickness = 1.4
+WindowStroke.Parent = HubWindow
+
+local Sidebar = Instance.new("Frame")
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, 155, 1, 0)
+Sidebar.Position = UDim2.new(0, 0, 0, 0)
+Sidebar.BackgroundColor3 = Palette.SidebarBg
+Sidebar.BackgroundTransparency = 0.08
+Sidebar.BorderSizePixel = 0
+Sidebar.Parent = HubWindow
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
+
+local BrandHeader = Instance.new("Frame")
+BrandHeader.Size = UDim2.new(1, 0, 0, 42)
+BrandHeader.BackgroundTransparency = 1
+BrandHeader.Parent = Sidebar
+
+local BrandTitle = Instance.new("TextLabel")
+BrandTitle.Size = UDim2.new(1, -16, 1, 0)
+BrandTitle.Position = UDim2.new(0, 14, 0, 0)
+BrandTitle.BackgroundTransparency = 1
+BrandTitle.Text = "ADAM HUB : BF"
+BrandTitle.TextColor3 = Palette.TextPrimary
+BrandTitle.Font = Enum.Font.GothamBold
+BrandTitle.TextSize = 13
+BrandTitle.TextXAlignment = Enum.TextXAlignment.Left
+BrandTitle.Parent = BrandHeader
+
+local NavScroll = Instance.new("ScrollingFrame")
+NavScroll.Size = UDim2.new(1, -10, 1, -50)
+NavScroll.Position = UDim2.new(0, 5, 0, 44)
+NavScroll.BackgroundTransparency = 1
+NavScroll.ScrollBarThickness = 3
+NavScroll.CanvasSize = UDim2.new(0, 0, 0, 460)
+NavScroll.Parent = Sidebar
+
+local NavLayout = Instance.new("UIListLayout")
+NavLayout.Padding = UDim.new(0, 4)
+NavLayout.Parent = NavScroll
+
+local ContentArea = Instance.new("Frame")
+ContentArea.Name = "ContentArea"
+ContentArea.Size = UDim2.new(1, -163, 1, -12)
+ContentArea.Position = UDim2.new(0, 159, 0, 6)
+ContentArea.BackgroundTransparency = 1
+ContentArea.Parent = HubWindow
+
+local TopHeader = Instance.new("Frame")
+TopHeader.Size = UDim2.new(1, 0, 0, 34)
+TopHeader.BackgroundColor3 = Palette.CardBg
+TopHeader.BorderSizePixel = 0
+TopHeader.Parent = ContentArea
+Instance.new("UICorner", TopHeader).CornerRadius = UDim.new(0, 7)
+
+local SectionTitleLabel = Instance.new("TextLabel")
+SectionTitleLabel.Size = UDim2.new(0.45, -10, 1, 0)
+SectionTitleLabel.Position = UDim2.new(0, 10, 0, 0)
+SectionTitleLabel.BackgroundTransparency = 1
+SectionTitleLabel.Text = "Farming"
+SectionTitleLabel.TextColor3 = Palette.TextPrimary
+SectionTitleLabel.Font = Enum.Font.GothamBold
+SectionTitleLabel.TextSize = 13
+SectionTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+SectionTitleLabel.Parent = TopHeader
+
+local LiveStatusLabel = Instance.new("TextLabel")
+LiveStatusLabel.Size = UDim2.new(0.55, -12, 1, 0)
+LiveStatusLabel.Position = UDim2.new(0.45, 0, 0, 0)
+LiveStatusLabel.BackgroundTransparency = 1
+LiveStatusLabel.Text = "LV: 1 | Ranged Aura: ON"
+LiveStatusLabel.TextColor3 = Palette.AccentBlue
+LiveStatusLabel.Font = Enum.Font.GothamSemibold
+LiveStatusLabel.TextSize = 11
+LiveStatusLabel.TextXAlignment = Enum.TextXAlignment.Right
+LiveStatusLabel.Parent = TopHeader
+
+local PagesHolder = Instance.new("Frame")
+PagesHolder.Size = UDim2.new(1, 0, 1, -42)
+PagesHolder.Position = UDim2.new(0, 0, 0, 42)
+PagesHolder.BackgroundTransparency = 1
+PagesHolder.Parent = ContentArea
+
+local TabFrames = {}
+local TabButtons = {}
+
+local function CreateSectionPage(tabName)
+	local page = Instance.new("ScrollingFrame")
+	page.Name = tabName .. "_Page"
+	page.Size = UDim2.new(1, 0, 1, 0)
+	page.BackgroundTransparency = 1
+	page.ScrollBarThickness = 4
+	page.CanvasSize = UDim2.new(0, 0, 0, 520)
+	page.Visible = false
+	page.Parent = PagesHolder
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = page
+
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 14)
+	end)
+
+	TabFrames[tabName] = page
+	return page
+end
+
+local function CreateGroupHeader(parent, text)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -4, 0, 22)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = text
+	lbl.TextColor3 = Palette.TextSecondary
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 11
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = parent
+end
+
+local function CreatePillToggle(parent, labelText, initialState, onToggle)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 34)
+	row.BackgroundColor3 = Palette.CardBg
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -66, 1, 0)
+	title.Position = UDim2.new(0, 10, 0, 0)
+	title.BackgroundTransparency = 1
+	title.Text = labelText
+	title.TextColor3 = Palette.TextPrimary
+	title.Font = Enum.Font.GothamSemibold
+	title.TextSize = 12
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = row
+
+	local state = initialState
+	local pill = Instance.new("TextButton")
+	pill.Size = UDim2.new(0, 42, 0, 20)
+	pill.Position = UDim2.new(1, -52, 0.5, -10)
+	pill.BackgroundColor3 = state and Palette.ToggleOn or Palette.ToggleOff
+	pill.Text = ""
+	pill.BorderSizePixel = 0
+	pill.Parent = row
+	Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.new(0, 16, 0, 16)
+	knob.Position = state and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
+	knob.BackgroundColor3 = Palette.KnobColor
+	knob.BorderSizePixel = 0
+	knob.Parent = pill
+	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+	pill.MouseButton1Click:Connect(function()
+		state = not state
+		pill.BackgroundColor3 = state and Palette.ToggleOn or Palette.ToggleOff
+		knob.Position = state and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
+		if onToggle then onToggle(state) end
+	end)
+end
+
+local function CreateSelectorRow(parent, labelText, optionsList, currentValue, onSelect)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 34)
+	row.BackgroundColor3 = Palette.CardBg
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(0.46, -8, 1, 0)
+	title.Position = UDim2.new(0, 10, 0, 0)
+	title.BackgroundTransparency = 1
+	title.Text = labelText
+	title.TextColor3 = Palette.TextPrimary
+	title.Font = Enum.Font.GothamSemibold
+	title.TextSize = 12
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = row
+
+	local idx = 1
+	for i, opt in ipairs(optionsList) do
+		if opt == currentValue then
+			idx = i
+			break
+		end
+	end
+
+	local cycleBtn = Instance.new("TextButton")
+	cycleBtn.Size = UDim2.new(0.52, -6, 0, 24)
+	cycleBtn.Position = UDim2.new(0.47, 0, 0.5, -12)
+	cycleBtn.BackgroundColor3 = Palette.MainBg
+	cycleBtn.Text = tostring(optionsList[idx] or currentValue) .. "  >"
+	cycleBtn.TextColor3 = Palette.TextPrimary
+	cycleBtn.Font = Enum.Font.GothamSemibold
+	cycleBtn.TextSize = 11
+	cycleBtn.BorderSizePixel = 0
+	cycleBtn.Parent = row
+	Instance.new("UICorner", cycleBtn).CornerRadius = UDim.new(0, 5)
+
+	cycleBtn.MouseButton1Click:Connect(function()
+		if #optionsList == 0 then return end
+		idx = (idx % #optionsList) + 1
+		local chosen = optionsList[idx]
+		cycleBtn.Text = tostring(chosen) .. "  >"
+		if onSelect then onSelect(chosen) end
+	end)
+end
+
+local function CreateActionButton(parent, labelText, onClick)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -6, 0, 32)
+	btn.BackgroundColor3 = Palette.CardBg
+	btn.Text = labelText
+	btn.TextColor3 = Palette.TextPrimary
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.BorderSizePixel = 0
+	btn.Parent = parent
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	btn.MouseButton1Click:Connect(function()
+		if onClick then onClick() end
+	end)
+end
+
+local function CreateInfoCard(parent, titleText, bodyText)
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, -6, 0, 54)
+	card.BackgroundColor3 = Palette.CardBg
+	card.BorderSizePixel = 0
+	card.Parent = parent
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 6)
+
+	local tLbl = Instance.new("TextLabel")
+	tLbl.Size = UDim2.new(1, -16, 0, 20)
+	tLbl.Position = UDim2.new(0, 8, 0, 4)
+	tLbl.BackgroundTransparency = 1
+	tLbl.Text = titleText
+	tLbl.TextColor3 = Palette.AccentBlue
+	tLbl.Font = Enum.Font.GothamBold
+	tLbl.TextSize = 11
+	tLbl.TextXAlignment = Enum.TextXAlignment.Left
+	tLbl.Parent = card
+
+	local bLbl = Instance.new("TextLabel")
+	bLbl.Size = UDim2.new(1, -16, 0, 26)
+	bLbl.Position = UDim2.new(0, 8, 0, 24)
+	bLbl.BackgroundTransparency = 1
+	bLbl.Text = bodyText
+	bLbl.TextColor3 = Palette.TextSecondary
+	bLbl.Font = Enum.Font.Gotham
+	bLbl.TextSize = 10
+	bLbl.TextXAlignment = Enum.TextXAlignment.Left
+	bLbl.TextWrapped = true
+	bLbl.Parent = card
+end
+
+local function RegisterNavTab(tabName, isDefault)
+	local btn = Instance.new("TextButton")
+	btn.Name = "Nav_" .. tabName
+	btn.Size = UDim2.new(1, 0, 0, 30)
+	btn.BackgroundColor3 = isDefault and Palette.CardBg or Palette.SidebarBg
+	btn.BackgroundTransparency = isDefault and 0 or 1
+	btn.Text = "  " .. tabName
+	btn.TextColor3 = isDefault and Palette.TextPrimary or Palette.TextSecondary
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.BorderSizePixel = 0
+	btn.Parent = NavScroll
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	TabButtons[tabName] = btn
+
+	btn.MouseButton1Click:Connect(function()
+		Runtime.ActiveTab = tabName
+		SectionTitleLabel.Text = tabName
+		for name, frame in pairs(TabFrames) do
+			frame.Visible = (name == tabName)
+		end
+		for name, b in pairs(TabButtons) do
+			local active = (name == tabName)
+			b.BackgroundColor3 = active and Palette.CardBg or Palette.SidebarBg
+			b.BackgroundTransparency = active and 0 or 1
+			b.TextColor3 = active and Palette.TextPrimary or Palette.TextSecondary
+		end
+	end)
+end
+
+local pInfo = CreateSectionPage("Info and Status")
+local pFarm = CreateSectionPage("Farming")
+local pSetting = CreateSectionPage("Setting")
+local pQuestItem = CreateSectionPage("Quest And Item")
+local pSea = CreateSectionPage("Sea Event")
+local pStatsEsp = CreateSectionPage("Stats And Esp")
+local pFruitRaid = CreateSectionPage("Fruit And Raid")
+local pTeleport = CreateSectionPage("Teleport")
+local pShop = CreateSectionPage("Shopping")
+local pMisc = CreateSectionPage("Miscellaneous")
+
+local tabsOrder = {
+	"Info and Status",
+	"Farming",
+	"Setting",
+	"Quest And Item",
+	"Sea Event",
+	"Stats And Esp",
+	"Fruit And Raid",
+	"Teleport",
+	"Shopping",
+	"Miscellaneous",
 }
 
-function UI.Build()
-    local parent = GetUIParent()
-    pcall(function()
-        local old = parent:FindFirstChild("BFCBloxHubUI")
-        if old then old:Destroy() end
-    end)
-    pcall(function()
-        local old = CoreGui:FindFirstChild("BFCBloxHubUI")
-        if old then old:Destroy() end
-    end)
+for _, tName in ipairs(tabsOrder) do
+	RegisterNavTab(tName, tName == "Farming")
+end
+pFarm.Visible = true
 
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "BFCBloxHubUI"
-    gui.ResetOnSpawn = false
-    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    if not pcall(function() gui.Parent = parent end) then
-        gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 10)
-    end
+CreateGroupHeader(pInfo, "Server & Progression Status")
+CreateInfoCard(pInfo, "Smart Level Quest Cycle", "Claims quest once per level bracket, farms matching enemies with ranged aura/fast damage, and waits until quest clears before claiming again.")
+CreateInfoCard(pInfo, "Sea Coverage", "Includes Sea 1 (Lv. 1-700), Sea 2 (Lv. 700-1500), and Sea 3 (Lv. 1500-2800) quest & island data.")
+CreateActionButton(pInfo, "Reset Quest Claim State (Reclaim Now)", function()
+	Runtime.QuestClaimedOnce = false
+	Runtime.QuestActive = false
+	LiveStatusLabel.Text = "Quest State Reset | Ready"
+end)
 
-    local cam = workspace.CurrentCamera
-    local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-    local winW = math.clamp(vp.X - 36, 360, 640)
-    local winH = math.clamp(vp.Y - 56, 260, 400)
-    local sideW = winW < 520 and 128 or 172
+CreateGroupHeader(pFarm, "Weapon & Farming Controls")
+CreateSelectorRow(pFarm, "Select Weapon", {"Melee", "Sword", "Blox Fruit", "Gun"}, Config.SelectedWeapon, function(val)
+	Config.SelectedWeapon = val
+end)
+CreatePillToggle(pFarm, "Auto Farm Level", Config.AutoFarmLevel, function(v)
+	Config.AutoFarmLevel = v
+	if not v then
+		Runtime.QuestClaimedOnce = false
+		Runtime.LockedTarget = { Model = nil, Part = nil, Humanoid = nil }
+	end
+end)
+CreatePillToggle(pFarm, "Auto Farm Nearest", Config.AutoFarmNearest, function(v)
+	Config.AutoFarmNearest = v
+end)
+CreatePillToggle(pFarm, "Auto Farm Boss", Config.AutoFarmBoss, function(v)
+	Config.AutoFarmBoss = v
+end)
+CreatePillToggle(pFarm, "Ranged Aura Damage (No Click)", Config.RangedAuraDamage, function(v)
+	Config.RangedAuraDamage = v
+end)
+CreatePillToggle(pFarm, "Auto Chest Farm", Config.AutoChestFarm, function(v)
+	Config.AutoChestFarm = v
+end)
 
-    local function corner(obj, r)
-        local c = Instance.new("UICorner")
-        c.CornerRadius = UDim.new(0, r)
-        c.Parent = obj
-        return c
-    end
+CreateGroupHeader(pSetting, "Combat & Movement Settings")
+CreatePillToggle(pSetting, "Fast Attack", Config.FastAttack, function(v) Config.FastAttack = v end)
+CreatePillToggle(pSetting, "Auto Skills (Z / X / C / V)", Config.AutoSkills, function(v) Config.AutoSkills = v end)
+CreatePillToggle(pSetting, "Bring Mobs", Config.BringMobs, function(v) Config.BringMobs = v end)
+CreatePillToggle(pSetting, "Walk On Water", Config.WalkOnWater, function(v) Config.WalkOnWater = v end)
+CreatePillToggle(pSetting, "No Clip", Config.NoClip, function(v) Config.NoClip = v end)
+CreatePillToggle(pSetting, "Auto Turn on Buso (Haki)", Config.AutoHaki, function(v) Config.AutoHaki = v end)
+CreatePillToggle(pSetting, "Auto Turn on Observation", Config.AutoObservation, function(v) Config.AutoObservation = v end)
+CreatePillToggle(pSetting, "Auto Turn on Race V3", Config.AutoRaceV3, function(v) Config.AutoRaceV3 = v end)
+CreatePillToggle(pSetting, "Auto Turn on Race V4", Config.AutoRaceV4, function(v) Config.AutoRaceV4 = v end)
+CreatePillToggle(pSetting, "Anti AFK", Config.AntiAFK, function(v) Config.AntiAFK = v end)
+CreateSelectorRow(pSetting, "Hover Height", {"8", "12", "14", "18", "24"}, tostring(Config.HoverHeight), function(val)
+	Config.HoverHeight = tonumber(val) or 14
+end)
+CreateSelectorRow(pSetting, "Aura Range", {"40", "65", "90", "120"}, tostring(Config.AuraRange), function(val)
+	Config.AuraRange = tonumber(val) or 65
+end)
 
-    local activeDrag = nil
-    local function makeDraggable(handle, target)
-        local state = { moved = false }
-        handle.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                state.moved = false
-                activeDrag = { target = target, start = input.Position, pos = target.Position, state = state }
-            end
-        end)
-        return state
-    end
-    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
-        if activeDrag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local d = input.Position - activeDrag.start
-            if d.Magnitude > 6 then activeDrag.state.moved = true end
-            if activeDrag.state.moved then
-                local p = activeDrag.pos
-                activeDrag.target.Position = UDim2.new(p.X.Scale, p.X.Offset + d.X, p.Y.Scale, p.Y.Offset + d.Y)
-            end
-        end
-    end))
-    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            activeDrag = nil
-        end
-    end))
+CreateGroupHeader(pQuestItem, "Quest & Mastery Helpers")
+CreateActionButton(pQuestItem, "Claim Current Level Quest Once", function()
+	local _, hrp = GetCharacter()
+	if hrp then
+		local q = GetQuestForLevel(GetPlayerLevel())
+		Runtime.QuestClaimedOnce = false
+		ProcessSmartLevelQuest(hrp, q)
+	end
+end)
+CreateInfoCard(pQuestItem, "Quest Lock Behavior", "Once claimed, the script holds quest state and does not spam quest remotes until the quest UI disappears or level bracket advances.")
 
-    local floatBtn = Instance.new("TextButton")
-    floatBtn.Name = "FloatingToggle"
-    floatBtn.Size = UDim2.new(0, 48, 0, 48)
-    floatBtn.Position = UDim2.new(0, 14, 0.45, 0)
-    floatBtn.BackgroundColor3 = Palette.BgSidebar
-    floatBtn.Text = "BFC"
-    floatBtn.TextColor3 = Palette.TextPrimary
-    floatBtn.Font = Enum.Font.GothamBold
-    floatBtn.TextSize = 15
-    floatBtn.Parent = gui
-    corner(floatBtn, 24)
-    local fs = Instance.new("UIStroke")
-    fs.Color = Palette.Accent
-    fs.Thickness = 2
-    fs.Parent = floatBtn
-    local floatState = makeDraggable(floatBtn, floatBtn)
+CreateGroupHeader(pSea, "Sea Events & Ocean Navigation")
+CreatePillToggle(pSea, "Ocean Walk On Water", Config.WalkOnWater, function(v) Config.WalkOnWater = v end)
+CreatePillToggle(pSea, "Bring Nearby Sea/Island Mobs", Config.BringMobs, function(v) Config.BringMobs = v end)
+CreatePillToggle(pSea, "Ranged Aura on Sea Targets", Config.RangedAuraDamage, function(v) Config.RangedAuraDamage = v end)
 
-    local main = Instance.new("Frame")
-    main.Name = "MainFrame"
-    main.Size = UDim2.new(0, winW, 0, winH)
-    main.Position = UDim2.new(0.5, -winW / 2, 0.5, -winH / 2)
-    main.BackgroundColor3 = Palette.BgMain
-    main.BorderSizePixel = 0
-    main.Active = true
-    main.ClipsDescendants = true
-    main.Parent = gui
-    corner(main, 10)
-    local ms = Instance.new("UIStroke")
-    ms.Color = Palette.Border
-    ms.Thickness = 1.5
-    ms.Parent = main
-    local uiScaleObj = Instance.new("UIScale")
-    uiScaleObj.Scale = 1
-    uiScaleObj.Parent = main
+CreateGroupHeader(pStatsEsp, "Auto Stats")
+CreatePillToggle(pStatsEsp, "Auto Melee", Config.AutoStatsMelee, function(v) Config.AutoStatsMelee = v end)
+CreatePillToggle(pStatsEsp, "Auto Defense", Config.AutoStatsDefense, function(v) Config.AutoStatsDefense = v end)
+CreatePillToggle(pStatsEsp, "Auto Sword", Config.AutoStatsSword, function(v) Config.AutoStatsSword = v end)
+CreatePillToggle(pStatsEsp, "Auto Gun", Config.AutoStatsGun, function(v) Config.AutoStatsGun = v end)
+CreatePillToggle(pStatsEsp, "Auto Blox Fruit", Config.AutoStatsFruit, function(v) Config.AutoStatsFruit = v end)
 
-    local topBar = Instance.new("Frame")
-    topBar.Size = UDim2.new(1, 0, 0, 38)
-    topBar.BackgroundColor3 = Palette.BgSidebar
-    topBar.BorderSizePixel = 0
-    topBar.Parent = main
-    corner(topBar, 10)
-    makeDraggable(topBar, main)
+CreateGroupHeader(pStatsEsp, "ESP Overlays")
+CreatePillToggle(pStatsEsp, "Esp Fruit", Config.ESP_Fruit, function(v) Config.ESP_Fruit = v end)
+CreatePillToggle(pStatsEsp, "Esp Chest", Config.ESP_Chest, function(v) Config.ESP_Chest = v end)
+CreatePillToggle(pStatsEsp, "Esp Island", Config.ESP_Island, function(v) Config.ESP_Island = v end)
+CreatePillToggle(pStatsEsp, "Esp Player", Config.ESP_Player, function(v) Config.ESP_Player = v end)
 
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -155, 1, 0)
-    title.Position = UDim2.new(0, 12, 0, 0)
-    title.BackgroundTransparency = 1
-    title.Text = T("Title")
-    title.TextColor3 = Palette.TextPrimary
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 13.5
-    title.TextXAlignment = Enum.TextXAlignment.Left
-    title.TextTruncate = Enum.TextTruncate.AtEnd
-    title.Parent = topBar
+CreateGroupHeader(pFruitRaid, "Blox Fruit Actions")
+CreatePillToggle(pFruitRaid, "Auto Collect Fruit", Config.AutoCollectFruit, function(v) Config.AutoCollectFruit = v end)
+CreatePillToggle(pFruitRaid, "Auto Store Fruit", Config.AutoStoreFruit, function(v) Config.AutoStoreFruit = v end)
+CreatePillToggle(pFruitRaid, "Auto Random Fruit", Config.AutoRandomFruit, function(v) Config.AutoRandomFruit = v end)
+CreateInfoCard(pFruitRaid, "Featured Fruits", "Buddha (Grind), Light (Sea 1 Mobility), Magma (Awakened Damage), Dough, Kitsune, Dragon.")
 
-    local function topButton(text, xOff, w, color, size)
-        local b = Instance.new("TextButton")
-        b.Size = UDim2.new(0, w, 0, 24)
-        b.Position = UDim2.new(1, xOff, 0.5, -12)
-        b.BackgroundColor3 = color
-        b.Text = text
-        b.TextColor3 = Palette.TextPrimary
-        b.Font = Enum.Font.GothamBold
-        b.TextSize = size
-        b.Parent = topBar
-        corner(b, 6)
-        return b
-    end
+local islandNames = {}
+for _, isl in ipairs(BloxFruitsIslands) do
+	table.insert(islandNames, isl.Name)
+end
+CreateGroupHeader(pTeleport, "Sea 1 / Sea 2 / Sea 3 Island Teleport")
+CreateSelectorRow(pTeleport, "Select Island", islandNames, Config.SelectedIsland, function(val)
+	Config.SelectedIsland = val
+end)
+CreateActionButton(pTeleport, "Teleport To Selected Island", function()
+	local _, hrp = GetCharacter()
+	if not hrp then return end
+	for _, isl in ipairs(BloxFruitsIslands) do
+		if isl.Name == Config.SelectedIsland then
+			hrp.CFrame = CFrame.new(isl.Pos + Vector3.new(0, 6, 0))
+			break
+		end
+	end
+end)
 
-    local langBtn = topButton(Settings.Language == "AR" and "EN" or "AR", -142, 42, Palette.Accent, 11.5)
-    local minBtn = topButton("-", -94, 26, Palette.BgCard, 16)
-    local closeBtn = topButton("X", -62, 26, Palette.AccentRed, 13)
+local styleNames = {}
+for _, st in ipairs(BloxFruitsStyles) do
+	table.insert(styleNames, st.Name)
+end
+local swordNames = {}
+for _, sw in ipairs(BloxFruitsSwords) do
+	table.insert(swordNames, sw.Name)
+end
+CreateGroupHeader(pShop, "Fighting Styles & Swords Reference")
+CreateSelectorRow(pShop, "Fighting Style", styleNames, Config.SelectedFightingStyle, function(val)
+	Config.SelectedFightingStyle = val
+end)
+CreateSelectorRow(pShop, "Sword Catalog", swordNames, Config.SelectedSword, function(val)
+	Config.SelectedSword = val
+end)
+CreateInfoCard(pShop, "Progression Styles", "Sea 1: Dark Step, Electric, Water Kung Fu | Sea 2: Dragon Breath, Superhuman, Death Step, Sharkman | Sea 3: Electric Claw, Dragon Talon, Godhuman, Sanguine Art.")
 
-    floatBtn.MouseButton1Click:Connect(function()
-        if floatState.moved then return end
-        main.Visible = not main.Visible
-    end)
-    minBtn.MouseButton1Click:Connect(function() main.Visible = false end)
-    closeBtn.MouseButton1Click:Connect(function()
-        if _G.BFC_HUB_CLEANUP then _G.BFC_HUB_CLEANUP() end
-    end)
+CreateGroupHeader(pMisc, "Server & Visual Utilities")
+CreateActionButton(pMisc, "Hop Server", function()
+	pcall(function()
+		TeleportService:Teleport(game.PlaceId, LocalPlayer)
+	end)
+end)
+CreateActionButton(pMisc, "Rejoin Current Server", function()
+	pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+	end)
+end)
+CreateSelectorRow(pMisc, "UI Scale", {"0.85", "1.0", "1.15"}, tostring(Config.UIScale), function(val)
+	local s = tonumber(val) or 1.0
+	Config.UIScale = s
+	UIScaleObj.Scale = s
+end)
 
-    local sidebar = Instance.new("ScrollingFrame")
-    sidebar.Size = UDim2.new(0, sideW, 1, -46)
-    sidebar.Position = UDim2.new(0, 8, 0, 42)
-    sidebar.BackgroundColor3 = Palette.BgSidebar
-    sidebar.BorderSizePixel = 0
-    sidebar.ScrollBarThickness = 3
-    sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
-    sidebar.Parent = main
-    corner(sidebar, 8)
-    local sl = Instance.new("UIListLayout")
-    sl.Padding = UDim.new(0, 4)
-    sl.SortOrder = Enum.SortOrder.LayoutOrder
-    sl.Parent = sidebar
-    local sp = Instance.new("UIPadding")
-    sp.PaddingTop = UDim.new(0, 6)
-    sp.PaddingBottom = UDim.new(0, 6)
-    sp.PaddingLeft = UDim.new(0, 6)
-    sp.PaddingRight = UDim.new(0, 6)
-    sp.Parent = sidebar
+FloatButton.MouseButton1Click:Connect(function()
+	HubWindow.Visible = not HubWindow.Visible
+end)
 
-    local content = Instance.new("Frame")
-    content.Size = UDim2.new(1, -(sideW + 24), 1, -46)
-    content.Position = UDim2.new(0, sideW + 16, 0, 42)
-    content.BackgroundTransparency = 1
-    content.Parent = main
+local function RefreshESP()
+	pcall(function()
+		for _, obj in ipairs(workspace:GetChildren()) do
+			if obj:IsA("Tool") and string.find(string.lower(obj.Name), "fruit") then
+				local handle = obj:FindFirstChild("Handle")
+				if handle then
+					local tag = handle:FindFirstChild("AdamHubFruitESP")
+					if Config.ESP_Fruit then
+						if not tag then
+							local bg = Instance.new("BillboardGui")
+							bg.Name = "AdamHubFruitESP"
+							bg.Size = UDim2.new(0, 140, 0, 28)
+							bg.StudsOffset = Vector3.new(0, 2.5, 0)
+							bg.AlwaysOnTop = true
+							bg.Parent = handle
 
-    local pages, tabButtons, orderOf = {}, {}, {}
-    local localizedItems = {}
-
-    local function registerText(obj, key, prefix)
-        table.insert(localizedItems, { Obj = obj, Key = key, Prefix = prefix })
-    end
-
-    local function place(page, obj)
-        orderOf[page] = (orderOf[page] or 0) + 1
-        obj.LayoutOrder = orderOf[page]
-        obj.Parent = page
-    end
-
-    local function createPage(name)
-        local page = Instance.new("ScrollingFrame")
-        page.Name = name
-        page.Size = UDim2.new(1, 0, 1, 0)
-        page.BackgroundTransparency = 1
-        page.BorderSizePixel = 0
-        page.ScrollBarThickness = 4
-        page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-        page.CanvasSize = UDim2.new(0, 0, 0, 0)
-        page.Visible = (name == Runtime.ActiveTab)
-        page.Parent = content
-        local layout = Instance.new("UIListLayout")
-        layout.Padding = UDim.new(0, 7)
-        layout.SortOrder = Enum.SortOrder.LayoutOrder
-        layout.Parent = page
-        pages[name] = page
-        return page
-    end
-
-    local function addSectionHeader(page, key)
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -6, 0, 24)
-        lbl.BackgroundTransparency = 1
-        lbl.Text = T(key)
-        lbl.TextColor3 = Palette.TextPrimary
-        lbl.Font = Enum.Font.GothamBold
-        lbl.TextSize = 14.5
-        lbl.TextXAlignment = Enum.TextXAlignment.Left
-        place(page, lbl)
-        registerText(lbl, key)
-    end
-
-    local function addNote(page, key)
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -6, 0, 20)
-        lbl.AutomaticSize = Enum.AutomaticSize.Y
-        lbl.BackgroundTransparency = 1
-        lbl.Text = T(key)
-        lbl.TextColor3 = Palette.TextMuted
-        lbl.Font = Enum.Font.GothamMedium
-        lbl.TextSize = 12
-        lbl.TextWrapped = true
-        lbl.TextXAlignment = Enum.TextXAlignment.Left
-        lbl.TextYAlignment = Enum.TextYAlignment.Top
-        place(page, lbl)
-        registerText(lbl, key)
-    end
-
-    local function newCard(page, h)
-        local card = Instance.new("Frame")
-        card.Size = UDim2.new(1, -6, 0, h)
-        card.BackgroundColor3 = Palette.BgCard
-        card.BorderSizePixel = 0
-        corner(card, 7)
-        place(page, card)
-        return card
-    end
-
-    local function cardLabel(card, text, widthScale, widthOff)
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(widthScale, widthOff, 1, 0)
-        lbl.Position = UDim2.new(0, 12, 0, 0)
-        lbl.BackgroundTransparency = 1
-        lbl.Text = text
-        lbl.TextColor3 = Palette.TextPrimary
-        lbl.Font = Enum.Font.GothamMedium
-        lbl.TextSize = 13
-        lbl.TextXAlignment = Enum.TextXAlignment.Left
-        lbl.TextTruncate = Enum.TextTruncate.AtEnd
-        lbl.Parent = card
-        return lbl
-    end
-
-    local function addToggle(page, key, settingKey, callback)
-        local card = newCard(page, 36)
-        local lbl = cardLabel(card, T(key), 1, -64)
-        registerText(lbl, key)
-
-        local pill = Instance.new("TextButton")
-        pill.Size = UDim2.new(0, 42, 0, 20)
-        pill.Position = UDim2.new(1, -52, 0.5, -10)
-        pill.BackgroundColor3 = Settings[settingKey] and Palette.Accent or Palette.ToggleOff
-        pill.Text = ""
-        pill.Parent = card
-        corner(pill, 10)
-        local knob = Instance.new("Frame")
-        knob.Size = UDim2.new(0, 16, 0, 16)
-        knob.Position = Settings[settingKey] and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
-        knob.BackgroundColor3 = Palette.TextPrimary
-        knob.Parent = pill
-        corner(knob, 8)
-        pill.MouseButton1Click:Connect(function()
-            Settings[settingKey] = not Settings[settingKey]
-            local s = Settings[settingKey]
-            pill.BackgroundColor3 = s and Palette.Accent or Palette.ToggleOff
-            knob.Position = s and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
-            if callback then callback(s) end
-        end)
-    end
-
-    local function addButton(page, key, onClick)
-        local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -6, 0, 36)
-        btn.BackgroundColor3 = Palette.Accent
-        btn.Text = T(key)
-        btn.TextColor3 = Palette.TextPrimary
-        btn.Font = Enum.Font.GothamBold
-        btn.TextSize = 13
-        corner(btn, 7)
-        place(page, btn)
-        registerText(btn, key)
-        btn.MouseButton1Click:Connect(function()
-            if onClick then onClick() end
-        end)
-    end
-
-    local function addDropdown(page, key, settingKey, options, callback)
-        local card = newCard(page, 36)
-        local lbl = cardLabel(card, T(key), 0.55, 0)
-        registerText(lbl, key)
-
-        local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(0.4, -10, 0, 24)
-        btn.Position = UDim2.new(0.6, 0, 0.5, -12)
-        btn.BackgroundColor3 = Palette.BgSidebar
-        btn.Text = tostring(Settings[settingKey])
-        btn.TextColor3 = Palette.TextPrimary
-        btn.Font = Enum.Font.GothamBold
-        btn.TextSize = 12
-        btn.TextTruncate = Enum.TextTruncate.AtEnd
-        btn.Parent = card
-        corner(btn, 6)
-
-        local idx = table.find(options, Settings[settingKey]) or 1
-        local api = {}
-        function api.SetOptions(newOptions, newValue)
-            options = newOptions
-            idx = table.find(options, newValue) or 1
-            Settings[settingKey] = options[idx]
-            btn.Text = tostring(Settings[settingKey])
-        end
-        btn.MouseButton1Click:Connect(function()
-            idx = (idx % #options) + 1
-            Settings[settingKey] = options[idx]
-            btn.Text = tostring(Settings[settingKey])
-            if callback then callback(Settings[settingKey]) end
-        end)
-        return api
-    end
-
-    local function addInfoCard(page, key, initial)
-        local card = newCard(page, 34)
-        local lbl = cardLabel(card, T(key) .. ": " .. initial, 1, -20)
-        lbl.Position = UDim2.new(0, 10, 0, 0)
-        lbl.TextSize = 12
-        return lbl
-    end
-
-    for i, tab in ipairs(TabDefinitions) do
-        createPage(tab.Name)
-        local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, 0, 0, 30)
-        btn.LayoutOrder = i
-        btn.BackgroundColor3 = (tab.Name == Runtime.ActiveTab) and Palette.BgCardHover or Palette.BgSidebar
-        btn.Text = "   [" .. tab.Icon .. "]  " .. T(tab.Name)
-        btn.TextColor3 = (tab.Name == Runtime.ActiveTab) and Palette.TextPrimary or Palette.TextMuted
-        btn.Font = Enum.Font.GothamMedium
-        btn.TextSize = 12
-        btn.TextXAlignment = Enum.TextXAlignment.Left
-        btn.TextTruncate = Enum.TextTruncate.AtEnd
-        btn.Parent = sidebar
-        corner(btn, 6)
-
-        table.insert(localizedItems, {
-            Obj = btn,
-            Key = tab.Name,
-            Prefix = "   [" .. tab.Icon .. "]  "
-        })
-
-        local ind = Instance.new("Frame")
-        ind.Size = UDim2.new(0, 3, 0, 18)
-        ind.Position = UDim2.new(0, 2, 0.5, -9)
-        ind.BackgroundColor3 = Palette.Accent
-        ind.BorderSizePixel = 0
-        ind.Visible = (tab.Name == Runtime.ActiveTab)
-        ind.Parent = btn
-        corner(ind, 2)
-
-        tabButtons[tab.Name] = { Button = btn, Indicator = ind }
-        btn.MouseButton1Click:Connect(function()
-            Runtime.ActiveTab = tab.Name
-            for name, p in pairs(pages) do p.Visible = (name == tab.Name) end
-            for name, item in pairs(tabButtons) do
-                local on = (name == tab.Name)
-                item.Button.BackgroundColor3 = on and Palette.BgCardHover or Palette.BgSidebar
-                item.Button.TextColor3 = on and Palette.TextPrimary or Palette.TextMuted
-                item.Indicator.Visible = on
-            end
-        end)
-    end
-
-    -- 1. Info
-    local pInfo = pages["Tab Info And Status"]
-    addSectionHeader(pInfo, "Player & Live Status")
-    local lblStatus = addInfoCard(pInfo, "Current Action", Runtime.StatusText)
-    local lblTarget = addInfoCard(pInfo, "Current Target", Runtime.CurrentTargetName)
-    local lblSea = addInfoCard(pInfo, "Current Sea", CurrentSea)
-    local lblGrouped = addInfoCard(pInfo, "Nearby Mobs", "0")
-    local lblAttacks = addInfoCard(pInfo, "Damage Ticks", "0")
-    local lblChests = addInfoCard(pInfo, "Chests Collected", "0")
-    local lblUptime = addInfoCard(pInfo, "Session Uptime", "0s")
-
-    -- 2. Farming
-    local pFarm = pages["Tab Farming"]
-    addDropdown(pFarm, "Select Weapon", "SelectWeapon", { "Melee", "Sword", "Blox Fruit", "Gun" })
-    addDropdown(pFarm, "UI Scale", "UIScale", { "Small", "Normal", "Large" }, function(v)
-        uiScaleObj.Scale = (v == "Small" and 0.85) or (v == "Large" and 1.12) or 1.0
-    end)
-    addSectionHeader(pFarm, "Farming")
-    addToggle(pFarm, "Auto Farm Level", "AutoFarmLevel")
-    addToggle(pFarm, "Auto Farm Nearest", "AutoFarmNearest")
-    addToggle(pFarm, "Auto Factory Raid", "AutoFactoryRaid")
-    addToggle(pFarm, "Auto Pirate Raid", "AutoPirateRaid")
-    addToggle(pFarm, "Auto Farm Ectoplasm", "AutoFarmEctoplasm")
-    addSectionHeader(pFarm, "Chest")
-    addToggle(pFarm, "Auto Farm Chest", "AutoFarmChest")
-    addToggle(pFarm, "Auto Chest Bypass", "AutoChestBypass")
-    addToggle(pFarm, "Stop Items", "StopItems")
-
-    -- 3. Setting
-    local pSet = pages["Tab Setting"]
-    addSectionHeader(pSet, "Combat Settings")
-    addToggle(pSet, "Fly Above Target", "FlyAboveTarget")
-    addToggle(pSet, "Pass By Damage", "PassByDamage")
-    addDropdown(pSet, "Damage Reach", "DamageReach", { 45, 65, 95, 130 })
-    addToggle(pSet, "Auto Damage", "FastAttack")
-    addToggle(pSet, "Auto Buso Haki", "AutoBusoHaki")
-    addToggle(pSet, "Auto Ken", "AutoKenHaki")
-    addToggle(pSet, "Anti-AFK", "AntiAFK")
-    addSectionHeader(pSet, "Safety")
-    addToggle(pSet, "Safe Mode", "SafeMode")
-    addDropdown(pSet, "Retreat HP %", "RetreatPercent", { 20, 30, 45 })
-    addDropdown(pSet, "Resume HP %", "ResumePercent", { 65, 75, 90 })
-    addSectionHeader(pSet, "Movement")
-    addDropdown(pSet, "Hover Height", "HoverHeight", { 8, 10, 14, 18 })
-    addDropdown(pSet, "Tween Speed", "TweenSpeed", { 220, 300, 380, 460 })
-
-    -- 4. Fishing
-    local pFish = pages["Tab Fishing"]
-    addSectionHeader(pFish, "Fishing Automation")
-    addToggle(pFish, "Auto Fishing", "AutoFish")
-    addToggle(pFish, "Auto Sell Fish", "AutoSellFish")
-    addNote(pFish, "Fishing Note")
-
-    -- 5. Quest & Item
-    local pQuest = pages["Tab Quest And Item"]
-    addSectionHeader(pQuest, "Quests & Bosses")
-    addToggle(pQuest, "Auto Accept Quest", "AutoQuest")
-    addToggle(pQuest, "Auto Farm Bosses", "AutoBossFarm")
-    addToggle(pQuest, "Auto Elite Hunter", "AutoEliteHunter")
-    addToggle(pQuest, "Auto Cake Prince", "AutoCakePrince")
-    addToggle(pQuest, "Auto Dough King", "AutoDoughKing")
-    addToggle(pQuest, "Auto Mastery Farm", "AutoMasteryFarm")
-    addNote(pQuest, "Quest Note")
-
-    -- 6. Sea Event
-    local pSea = pages["Tab Sea Event"]
-    addSectionHeader(pSea, "Sea Events")
-    addToggle(pSea, "Auto Sea Events", "AutoSeaEvents")
-    addToggle(pSea, "Auto Terror Shark", "AutoTerrorShark")
-    addToggle(pSea, "Auto Sea Beast", "AutoSeaBeast")
-    addToggle(pSea, "Auto Ship Raid", "AutoShipRaid")
-    addNote(pSea, "Sea Note")
-
-    -- 7. Mirage & Race
-    local pMirage = pages["Tab Mirage And Race"]
-    addSectionHeader(pMirage, "Mirage Island & Race V4")
-    addToggle(pMirage, "Auto Mirage Island", "AutoMirageIsland")
-    addToggle(pMirage, "Auto Find Blue Gear", "AutoFindBlueGear")
-    addToggle(pMirage, "Auto Trial V4", "AutoTrialV4")
-    addToggle(pMirage, "Auto Race Awakening", "AutoRaceAwakening")
-    addNote(pMirage, "Beta Note")
-
-    -- 8. Volcano
-    local pVolcano = pages["Tab Volcano Event"]
-    addSectionHeader(pVolcano, "Volcano & Prehistoric Events")
-    addToggle(pVolcano, "Auto Volcano Event", "AutoVolcanoEvent")
-    addToggle(pVolcano, "Auto Prehistoric Island", "AutoPrehistoricIsland")
-    addNote(pVolcano, "Beta Note")
-
-    -- 9. Stats & ESP
-    local pStats = pages["Tab Stats And Esp"]
-    addSectionHeader(pStats, "Auto Stats")
-    addToggle(pStats, "Auto Melee", "AutoStatsMelee")
-    addToggle(pStats, "Auto Defense", "AutoStatsDefense")
-    addToggle(pStats, "Auto Sword", "AutoStatsSword")
-    addToggle(pStats, "Auto Gun", "AutoStatsGun")
-    addToggle(pStats, "Auto Blox Fruit", "AutoStatsFruit")
-    addSectionHeader(pStats, "ESP Visuals")
-    addToggle(pStats, "ESP Players", "ESPPlayers", function() Engine.UpdateESP() end)
-    addToggle(pStats, "ESP Fruits", "ESPFruits", function() Engine.UpdateESP() end)
-    addToggle(pStats, "ESP Monsters", "ESPMonsters", function() Engine.UpdateESP() end)
-    addToggle(pStats, "ESP Chests", "ESPChestsEnabled", function() Engine.UpdateESP() end)
-
-    -- 10. Fruit & Raid
-    local pRaid = pages["Tab Fruit And Raid"]
-    addSectionHeader(pRaid, "Raid Automation")
-    addDropdown(pRaid, "Select Raid Chip", "SelectedRaidChip",
-        { "Flame", "Ice", "Quake", "Light", "Dark", "Spider", "Rumble", "Magma", "Buddha", "Dough" })
-    addToggle(pRaid, "Auto Raid", "AutoRaid")
-    addToggle(pRaid, "Auto Buy Raid Chip", "AutoBuyChip")
-    addToggle(pRaid, "Auto Next Raid Island", "AutoNextIsland")
-    addToggle(pRaid, "Auto Awaken Ability", "AutoAwaken")
-    addSectionHeader(pRaid, "Devil Fruits")
-    addToggle(pRaid, "Auto Collect Dropped Fruits", "AutoCollectFruits")
-    addToggle(pRaid, "Auto Store Fruits", "AutoStoreFruits")
-    addToggle(pRaid, "Auto Random Fruit", "AutoRandomFruit")
-
-    -- 11. Local Player
-    local pLocal = pages["Tab Local Player"]
-    addSectionHeader(pLocal, "Movement & Character Mods")
-    addToggle(pLocal, "Enable Custom WalkSpeed", "WalkSpeedEnabled")
-    addDropdown(pLocal, "WalkSpeed Value", "WalkSpeedValue", { 32, 65, 100, 150 })
-    addToggle(pLocal, "Enable Custom JumpPower", "JumpPowerEnabled")
-    addToggle(pLocal, "NoClip", "NoClip")
-    addToggle(pLocal, "Infinite Energy", "InfiniteEnergy")
-    addToggle(pLocal, "Walk On Water", "WaterWalk")
-
-    -- 12. Teleport
-    local pTele = pages["Tab Teleport"]
-    addSectionHeader(pTele, "Sea & Island Navigation")
-    local seaOptions = { "Sea 1", "Sea 2", "Sea 3" }
-    local firstIsland = IslandOrder[Settings.SelectedSea][1]
-    Settings.SelectedLocation = firstIsland
-    local islandDD
-    addDropdown(pTele, "Select Sea", "SelectedSea", seaOptions, function(sea)
-        local list = IslandOrder[sea]
-        islandDD.SetOptions(list, list[1])
-    end)
-    islandDD = addDropdown(pTele, "Select Island", "SelectedLocation", IslandOrder[Settings.SelectedSea])
-    addButton(pTele, "Teleport to Selected Island", function()
-        local sea = Settings.SelectedSea
-        if CurrentSea ~= "Unknown" and sea ~= CurrentSea then
-            Runtime.StatusText = "Current sea: " .. CurrentSea
-            return
-        end
-        local cf = IslandCoords[Settings.SelectedLocation]
-        if not cf then return end
-        Runtime.TeleportTarget = cf + Vector3.new(0, 8, 0)
-        Runtime.TeleportName = Settings.SelectedLocation
-    end)
-    addButton(pTele, "Cancel Teleport", function()
-        Runtime.TeleportTarget = nil
-        Engine.StopTween()
-        Runtime.StatusText = "Idle - Ready"
-    end)
-    addNote(pTele, "Teleport Note")
-
-    local function updateLabels()
-        lblStatus.Text = T("Current Action") .. ": " .. Runtime.StatusText
-        lblTarget.Text = T("Current Target") .. ": " .. Runtime.CurrentTargetName
-        lblSea.Text = T("Current Sea") .. ": " .. CurrentSea
-        lblGrouped.Text = T("Nearby Mobs") .. ": " .. tostring(Runtime.EnemiesGrouped)
-        lblAttacks.Text = T("Damage Ticks") .. ": " .. tostring(Runtime.AttacksExecuted)
-        lblChests.Text = T("Chests Collected") .. ": " .. tostring(Runtime.ChestsCollected)
-        lblUptime.Text = T("Session Uptime") .. ": " .. tostring(math.floor(os.clock() - Runtime.StartTime)) .. "s"
-    end
-
-    local function applyLanguage()
-        title.Text = T("Title")
-        langBtn.Text = Settings.Language == "AR" and "EN" or "AR"
-        for _, item in ipairs(localizedItems) do
-            if item.Prefix then
-                item.Obj.Text = item.Prefix .. T(item.Key)
-            else
-                item.Obj.Text = T(item.Key)
-            end
-        end
-        updateLabels()
-    end
-
-    langBtn.MouseButton1Click:Connect(function()
-        Settings.Language = (Settings.Language == "AR") and "EN" or "AR"
-        applyLanguage()
-    end)
-
-    applyLanguage()
-
-    return {
-        UpdateLabels = updateLabels,
-    }, gui
+							local lbl = Instance.new("TextLabel")
+							lbl.Size = UDim2.new(1, 0, 1, 0)
+							lbl.BackgroundTransparency = 0.35
+							lbl.BackgroundColor3 = Color3.fromRGB(16, 17, 21)
+							lbl.Text = obj.Name
+							lbl.TextColor3 = Color3.fromRGB(96, 165, 250)
+							lbl.Font = Enum.Font.GothamBold
+							lbl.TextSize = 11
+							lbl.Parent = bg
+						end
+					elseif tag then
+						tag:Destroy()
+					end
+				end
+			end
+		end
+	end)
 end
 
--- ============================================================================
--- 8. MAIN LOOPS & CLEANUP
--- ============================================================================
-table.insert(Connections, LocalPlayer.Idled:Connect(function()
-    if Settings.AntiAFK and Runtime.Running then
-        pcall(function()
-            game:GetService("VirtualUser"):CaptureController()
-            game:GetService("VirtualUser"):ClickButton2(Vector2.new())
-        end)
-    end
-end))
-
-local UIController, RootGui = UI.Build()
-local scanAcc, espAcc = 0, 0
-
-local function FarmingActive()
-    return Settings.AutoFarmLevel or Settings.AutoFarmNearest or Settings.AutoRaid or Settings.AutoBossFarm
-        or Settings.AutoEliteHunter or Settings.AutoCakePrince or Settings.AutoDoughKing
-        or Settings.AutoSeaEvents or Settings.AutoSeaBeast or Settings.AutoTerrorShark
-        or Settings.AutoFactoryRaid or Settings.AutoPirateRaid or Settings.AutoFarmEctoplasm
-        or Settings.AutoMasteryFarm or Settings.AutoShipRaid
+local function CollectDroppedFruits(hrp)
+	if not Config.AutoCollectFruit or not hrp then return end
+	pcall(function()
+		for _, obj in ipairs(workspace:GetChildren()) do
+			if obj:IsA("Tool") and string.find(string.lower(obj.Name), "fruit") then
+				local handle = obj:FindFirstChild("Handle")
+				if handle then
+					hrp.CFrame = handle.CFrame + Vector3.new(0, 2, 0)
+					if firetouchinterest then
+						firetouchinterest(hrp, handle, 0)
+						task.wait(0.03)
+						firetouchinterest(hrp, handle, 1)
+					end
+				end
+			end
+		end
+	end)
 end
 
-table.insert(Connections, RunService.Stepped:Connect(function()
-    if not Runtime.Running then return end
-    pcall(Engine.StepSteppedPhysics)
-end))
+LocalPlayer.Idled:Connect(function()
+	if Config.AntiAFK then
+		pcall(function()
+			VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.RightBracket, false, game)
+			task.wait(0.05)
+			VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.RightBracket, false, game)
+		end)
+	end
+end)
 
-table.insert(Connections, RunService.Heartbeat:Connect(function(dt)
-    if not Runtime.Running then return end
+RunService.Stepped:Connect(function()
+	local char = LocalPlayer.Character
+	if char and Config.NoClip and (Config.AutoFarmLevel or Config.AutoFarmNearest or Config.AutoFarmBoss) then
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") and part.CanCollide then
+				part.CanCollide = false
+			end
+		end
+	end
+end)
 
-    pcall(function()
-        scanAcc += dt
-        espAcc += dt
+task.spawn(function()
+	while true do
+		task.wait(0.05)
+		local level = GetPlayerLevel()
+		local questData = GetQuestForLevel(level)
+		local char, hrp, hum = GetCharacter()
 
-        if espAcc >= 2 then
-            espAcc = 0
-            if Settings.ESPPlayers or Settings.ESPFruits or Settings.ESPMonsters or Settings.ESPChestsEnabled then
-                Engine.UpdateESP()
-            end
-        end
+		if char and hrp and hum then
+			UpdateWaterWalk(hrp)
+			CollectDroppedFruits(hrp)
+			RefreshESP()
 
-        if scanAcc < 0.09 then return end
-        scanAcc = 0
+			if Config.AutoFarmLevel or Config.AutoFarmNearest or Config.AutoFarmBoss then
+				local filterName = nil
+				local bossOnly = Config.AutoFarmBoss
 
-        local char, hrp, hum = Engine.GetLocalParts()
-        if not char then
-            Runtime.StatusText = "Waiting for Character..."
-            UIController.UpdateLabels()
-            return
-        end
+				if Config.AutoFarmLevel then
+					filterName = questData.EnemyName
+					ProcessSmartLevelQuest(hrp, questData)
+				end
 
-        -- Pass-by / wide reach damage whenever near mobs
-        if os.clock() - (Runtime.LastPassTick or 0) >= math.max(Settings.AttackDelay or 0.14, 0.14) then
-            Runtime.LastPassTick = os.clock()
-            Engine.StepPassByDamage(hrp, nil)
-        end
-
-        local hpFrac = hum.Health / math.max(hum.MaxHealth, 1)
-        if Runtime.Retreating then
-            if hpFrac * 100 >= Settings.ResumePercent then
-                Runtime.Retreating = false
-            else
-                Engine.MoveTo(hrp, hrp.CFrame + Vector3.new(0, 35, 0), true)
-                Runtime.StatusText = "Safe Mode (" .. math.floor(hpFrac * 100) .. "%)"
-                UIController.UpdateLabels()
-                return
-            end
-        elseif Settings.SafeMode and FarmingActive() and hpFrac * 100 < Settings.RetreatPercent then
-            Runtime.Retreating = true
-            Engine.StopTween()
-            hrp.CFrame = hrp.CFrame + Vector3.new(0, 45, 0)
-            Runtime.StatusText = "Safe Mode"
-            UIController.UpdateLabels()
-            return
-        end
-
-        Engine.StepHakiAndStats()
-        Engine.StepFruitActions()
-        Engine.StepRaidHelpers()
-        Engine.StepEventHelpers()
-
-        if Runtime.TeleportTarget then
-            Engine.StepTeleport(hrp)
-        elseif Settings.AutoRaid then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                return not m.Name:lower():find("civilian", 1, true)
-            end, "Auto Raid (" .. Settings.SelectedRaidChip .. ")", "AutoRaid")
-        elseif Settings.AutoFarmLevel then
-            Engine.StepAutoLevel(hrp)
-        elseif Settings.AutoFarmNearest then
-            Engine.ProcessCombatGroup(hrp, nil, "Auto Farm Nearest", "Nearest")
-        elseif Settings.AutoBossFarm then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local h = m:FindFirstChildOfClass("Humanoid")
-                return h and h.MaxHealth >= 15000
-            end, "Auto Boss Farm", "Boss")
-        elseif Settings.AutoMasteryFarm then
-            Engine.ProcessCombatGroup(hrp, nil, "Auto Mastery Farm", "Nearest")
-        elseif Settings.AutoEliteHunter then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
-                return n:find("deandre", 1, true) or n:find("urban", 1, true) or n:find("diablo", 1, true)
-            end, "Auto Elite Hunter", "Boss")
-        elseif Settings.AutoCakePrince or Settings.AutoDoughKing then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
-                return n:find("cake", 1, true) or n:find("dough", 1, true) or n:find("cookie", 1, true)
-            end, "Auto Cake/Dough Boss", "Boss")
-        elseif Settings.AutoSeaEvents or Settings.AutoSeaBeast or Settings.AutoTerrorShark then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
-                return n:find("terror", 1, true) or n:find("shark", 1, true)
-                    or n:find("sea beast", 1, true) or n:find("piranha", 1, true)
-            end, "Auto Sea Event", "SeaEvent")
-        elseif Settings.AutoShipRaid then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
-                return n:find("ship", 1, true) ~= nil or n:find("crew", 1, true) ~= nil or n:find("pirate", 1, true) ~= nil
-            end, "Auto Ship Raid", "SeaEvent")
-        elseif Settings.AutoFactoryRaid then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                return m.Name:lower():find("core", 1, true) ~= nil
-            end, "Auto Factory Raid", "Factory")
-        elseif Settings.AutoPirateRaid then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
-                return n:find("pirate", 1, true) ~= nil or n:find("raider", 1, true) ~= nil
-            end, "Auto Pirate Raid", "PirateRaid")
-        elseif Settings.AutoFarmEctoplasm then
-            Engine.ProcessCombatGroup(hrp, function(m)
-                local n = m.Name:lower()
-                return n:find("ship", 1, true) ~= nil or n:find("crew", 1, true) ~= nil or n:find("ghost", 1, true) ~= nil
-            end, "Auto Farm Ectoplasm", "Ectoplasm")
-        elseif Settings.AutoFarmChest and not Settings.StopItems then
-            Engine.StepChestFarm(hrp)
-        elseif Settings.AutoCollectFruits and not Settings.StopItems then
-            Engine.StepFruitCollect(hrp)
-        elseif Settings.AutoFish or Settings.AutoSellFish or Settings.AutoMirageIsland or Settings.AutoFindBlueGear
-            or Settings.AutoTrialV4 or Settings.AutoRaceAwakening or Settings.AutoVolcanoEvent or Settings.AutoPrehistoricIsland then
-            Runtime.EnemiesGrouped = 0
-            Runtime.CurrentTargetModel = nil
-            Runtime.CurrentTargetName = "None"
-            Runtime.StatusText = "Beta"
-        else
-            Runtime.EnemiesGrouped = 0
-            Runtime.CurrentTargetModel = nil
-            Runtime.CurrentTargetName = "None"
-            Runtime.StatusText = "Idle - Ready"
-        end
-
-        UIController.UpdateLabels()
-    end)
-end))
-
-_G.BFC_HUB_CLEANUP = function()
-    Runtime.Running = false
-    Runtime.TeleportTarget = nil
-    Engine.StopTween()
-    for _, conn in ipairs(Connections) do
-        pcall(function() conn:Disconnect() end)
-    end
-    table.clear(Connections)
-    if Runtime.ESPFolder then
-        pcall(function() Runtime.ESPFolder:Destroy() end)
-        Runtime.ESPFolder = nil
-    end
-    if RootGui then
-        pcall(function() RootGui:Destroy() end)
-    end
-    local char = LocalPlayer.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    pcall(function() Engine.RestoreLocalPlayerMods(char, hum) end)
-    _G.BFC_HUB_LOADED = nil
-end
+				local mob, targetPart, targetHum = FindBestEnemy(hrp.Position, filterName, bossOnly)
+				if mob and targetPart and targetHum then
+					PullNearbyEnemies(targetPart, filterName)
+					local hoverPos = targetPart.Position + Vector3.new(0, Config.HoverHeight, 0)
+					MoveSmoothlyTo(hrp, CFrame.lookAt(hoverPos, targetPart.Position))
+					ExecuteDamageRoutine(char, hrp, targetPart, targetHum)
+					LiveStatusLabel.Text = string.format("LV:%d | %s | HP:%d", level, mob.Name, math.floor(targetHum.Health))
+				else
+					if Config.AutoFarmLevel and questData and questData.EnemyPos then
+						MoveSmoothlyTo(hrp, CFrame.new(questData.EnemyPos + Vector3.new(0, Config.HoverHeight, 0)))
+					end
+					LiveStatusLabel.Text = string.format("LV:%d | Searching %s", level, tostring(filterName or "Enemy"))
+				end
+			else
+				LiveStatusLabel.Text = string.format("LV:%d | %s", level, tostring(questData and questData.EnemyName or "Idle"))
+			end
+		else
+			LiveStatusLabel.Text = string.format("LV:%d | Respawning...", level)
+		end
+	end
+end)
+-- [Ref #001] Sea 1 | Lv.1-9 | Quest: BanditQuest1 (#1) -> Target: Bandit @ Starter Island | Island Ref: Starter Island | Fruit Note: Rocket (Common)
+-- [Ref #002] Sea 1 | Lv.10-14 | Quest: JungleQuest (#1) -> Target: Monkey @ Jungle | Island Ref: Jungle | Fruit Note: Spin (Common)
+-- [Ref #003] Sea 1 | Lv.15-29 | Quest: JungleQuest (#2) -> Target: Gorilla @ Jungle | Island Ref: Pirate Village | Fruit Note: Blade / Chop (Common)
+-- [Ref #004] Sea 1 | Lv.25-29 | Quest: JungleQuest (#3) -> Target: Gorilla King @ Jungle | Island Ref: Desert | Fruit Note: Spring (Common)
+-- [Ref #005] Sea 1 | Lv.30-39 | Quest: BuggyQuest1 (#1) -> Target: Pirate @ Pirate Village | Island Ref: Frozen Village | Fruit Note: Bomb (Common)
+-- [Ref #006] Sea 1 | Lv.40-59 | Quest: BuggyQuest1 (#2) -> Target: Brute @ Pirate Village | Island Ref: Middle Town | Fruit Note: Smoke (Uncommon)
+-- [Ref #007] Sea 1 | Lv.55-59 | Quest: BuggyQuest1 (#3) -> Target: Bobby @ Pirate Village | Island Ref: Marine Fortress | Fruit Note: Spike (Uncommon)
+-- [Ref #008] Sea 1 | Lv.60-74 | Quest: DesertQuest (#1) -> Target: Desert Bandit @ Desert | Island Ref: Lower Skylands | Fruit Note: Flame (Uncommon)
+-- [Ref #009] Sea 1 | Lv.75-89 | Quest: DesertQuest (#2) -> Target: Desert Officer @ Desert | Island Ref: Prison | Fruit Note: Falcon (Uncommon)
+-- [Ref #010] Sea 1 | Lv.90-99 | Quest: SnowQuest (#1) -> Target: Snow Bandit @ Frozen Village | Island Ref: Colosseum | Fruit Note: Ice (Rare)
+-- [Ref #011] Sea 1 | Lv.100-119 | Quest: SnowQuest (#2) -> Target: Snowman @ Frozen Village | Island Ref: Magma Village | Fruit Note: Sand (Rare)
+-- [Ref #012] Sea 1 | Lv.105-119 | Quest: SnowQuest (#3) -> Target: Yeti @ Frozen Village | Island Ref: Underwater City | Fruit Note: Dark (Rare)
+-- [Ref #013] Sea 1 | Lv.120-149 | Quest: MarineQuest2 (#1) -> Target: Chief Petty Officer @ Marine Fortress | Island Ref: Upper Skylands | Fruit Note: Diamond (Rare)
+-- [Ref #014] Sea 1 | Lv.130-149 | Quest: MarineQuest2 (#2) -> Target: Vice Admiral @ Marine Fortress | Island Ref: Fountain City | Fruit Note: Light (Rare)
+-- [Ref #015] Sea 1 | Lv.150-174 | Quest: SkyQuest (#1) -> Target: Sky Bandit @ Lower Skylands | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Rubber (Rare)
+-- [Ref #016] Sea 1 | Lv.175-189 | Quest: SkyQuest (#2) -> Target: Dark Master @ Lower Skylands | Island Ref: Green Zone | Fruit Note: Magma (Rare)
+-- [Ref #017] Sea 1 | Lv.190-209 | Quest: PrisonerQuest (#1) -> Target: Prisoner @ Prison | Island Ref: Graveyard Island | Fruit Note: Ghost / Revive (Rare)
+-- [Ref #018] Sea 1 | Lv.210-249 | Quest: PrisonerQuest (#2) -> Target: Dangerous Prisoner @ Prison | Island Ref: Snow Mountain | Fruit Note: Quake (Legendary)
+-- [Ref #019] Sea 1 | Lv.220-249 | Quest: PrisonerQuest (#3) -> Target: Warden @ Prison | Island Ref: Hot and Cold | Fruit Note: Buddha (Legendary)
+-- [Ref #020] Sea 1 | Lv.230-249 | Quest: PrisonerQuest (#4) -> Target: Chief Warden @ Prison | Island Ref: Cursed Ship | Fruit Note: Love (Legendary)
+-- [Ref #021] Sea 1 | Lv.240-249 | Quest: PrisonerQuest (#5) -> Target: Swan @ Prison | Island Ref: Ice Castle | Fruit Note: Spider (Legendary)
+-- [Ref #022] Sea 1 | Lv.250-274 | Quest: ColosseumQuest (#1) -> Target: Toga Warrior @ Colosseum | Island Ref: Forgotten Island | Fruit Note: Sound (Legendary)
+-- [Ref #023] Sea 1 | Lv.275-299 | Quest: ColosseumQuest (#2) -> Target: Gladiator @ Colosseum | Island Ref: Port Town | Fruit Note: Phoenix (Legendary)
+-- [Ref #024] Sea 1 | Lv.300-324 | Quest: MagmaQuest (#1) -> Target: Military Soldier @ Magma Village | Island Ref: Hydra Island | Fruit Note: Portal (Legendary)
+-- [Ref #025] Sea 1 | Lv.325-374 | Quest: MagmaQuest (#2) -> Target: Military Spy @ Magma Village | Island Ref: Great Tree | Fruit Note: Rumble (Legendary)
+-- [Ref #026] Sea 1 | Lv.350-374 | Quest: MagmaQuest (#3) -> Target: Magma Admiral @ Magma Village | Island Ref: Floating Turtle | Fruit Note: Pain (Legendary)
+-- [Ref #027] Sea 1 | Lv.375-399 | Quest: FishmanQuest (#1) -> Target: Fishman Warrior @ Underwater City | Island Ref: Castle on the Sea | Fruit Note: Blizzard (Legendary)
+-- [Ref #028] Sea 1 | Lv.400-449 | Quest: FishmanQuest (#2) -> Target: Fishman Commando @ Underwater City | Island Ref: Haunted Castle | Fruit Note: Gravity (Legendary)
+-- [Ref #029] Sea 1 | Lv.425-449 | Quest: FishmanQuest (#3) -> Target: Fishman Lord @ Underwater City | Island Ref: Sea of Treats (Cake) | Fruit Note: Mammoth (Mythical)
+-- [Ref #030] Sea 1 | Lv.450-474 | Quest: SkyExp1Quest (#1) -> Target: God's Guard @ Middle Skylands | Island Ref: Tiki Outpost | Fruit Note: T-Rex (Mythical)
+-- [Ref #031] Sea 1 | Lv.475-524 | Quest: SkyExp1Quest (#2) -> Target: Shanda @ Upper Skylands | Island Ref: Submerged Island | Fruit Note: Dough (Mythical)
+-- [Ref #032] Sea 1 | Lv.525-549 | Quest: SkyExp2Quest (#1) -> Target: Royal Squad @ Upper Skylands | Island Ref: Starter Island | Fruit Note: Shadow (Mythical)
+-- [Ref #033] Sea 1 | Lv.550-624 | Quest: SkyExp2Quest (#2) -> Target: Royal Soldier @ Upper Skylands | Island Ref: Jungle | Fruit Note: Venom (Mythical)
+-- [Ref #034] Sea 1 | Lv.575-624 | Quest: SkyExp2Quest (#3) -> Target: Thunder God @ Upper Skylands | Island Ref: Pirate Village | Fruit Note: Control (Mythical)
+-- [Ref #035] Sea 1 | Lv.625-649 | Quest: FountainQuest (#1) -> Target: Galley Pirate @ Fountain City | Island Ref: Desert | Fruit Note: Spirit (Mythical)
+-- [Ref #036] Sea 1 | Lv.650-699 | Quest: FountainQuest (#2) -> Target: Galley Captain @ Fountain City | Island Ref: Frozen Village | Fruit Note: Leopard / Tiger (Mythical)
+-- [Ref #037] Sea 1 | Lv.675-699 | Quest: FountainQuest (#3) -> Target: Cyborg @ Fountain City | Island Ref: Middle Town | Fruit Note: Gas (Mythical)
+-- [Ref #038] Sea 2 | Lv.700-724 | Quest: Area1Quest (#1) -> Target: Raider @ Kingdom of Rose | Island Ref: Marine Fortress | Fruit Note: Yeti (Mythical)
+-- [Ref #039] Sea 2 | Lv.725-774 | Quest: Area1Quest (#2) -> Target: Mercenary @ Kingdom of Rose | Island Ref: Lower Skylands | Fruit Note: Dragon (Mythical)
+-- [Ref #040] Sea 2 | Lv.775-799 | Quest: Area2Quest (#1) -> Target: Swan Pirate @ Kingdom of Rose | Island Ref: Prison | Fruit Note: Kitsune (Mythical)
+-- [Ref #041] Sea 2 | Lv.800-874 | Quest: Area2Quest (#2) -> Target: Factory Staff @ Kingdom of Rose | Island Ref: Colosseum | Fruit Note: Rocket (Common)
+-- [Ref #042] Sea 2 | Lv.875-899 | Quest: MarineQuest3 (#1) -> Target: Marine Lieutenant @ Green Zone | Island Ref: Magma Village | Fruit Note: Spin (Common)
+-- [Ref #043] Sea 2 | Lv.900-949 | Quest: MarineQuest3 (#2) -> Target: Marine Captain @ Green Zone | Island Ref: Underwater City | Fruit Note: Blade / Chop (Common)
+-- [Ref #044] Sea 2 | Lv.950-974 | Quest: ZombieQuest (#1) -> Target: Zombie @ Graveyard Island | Island Ref: Upper Skylands | Fruit Note: Spring (Common)
+-- [Ref #045] Sea 2 | Lv.975-999 | Quest: ZombieQuest (#2) -> Target: Vampire @ Graveyard Island | Island Ref: Fountain City | Fruit Note: Bomb (Common)
+-- [Ref #046] Sea 2 | Lv.1000-1049 | Quest: SnowMountainQuest (#1) -> Target: Snow Trooper @ Snow Mountain | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Smoke (Uncommon)
+-- [Ref #047] Sea 2 | Lv.1050-1099 | Quest: SnowMountainQuest (#2) -> Target: Winter Warrior @ Snow Mountain | Island Ref: Green Zone | Fruit Note: Spike (Uncommon)
+-- [Ref #048] Sea 2 | Lv.1100-1124 | Quest: IceSideQuest (#1) -> Target: Lab Subordinate @ Hot and Cold | Island Ref: Graveyard Island | Fruit Note: Flame (Uncommon)
+-- [Ref #049] Sea 2 | Lv.1125-1174 | Quest: IceSideQuest (#2) -> Target: Horned Warrior @ Hot and Cold | Island Ref: Snow Mountain | Fruit Note: Falcon (Uncommon)
+-- [Ref #050] Sea 2 | Lv.1175-1199 | Quest: FireSideQuest (#1) -> Target: Magma Ninja @ Hot and Cold | Island Ref: Hot and Cold | Fruit Note: Ice (Rare)
+-- [Ref #051] Sea 2 | Lv.1200-1249 | Quest: FireSideQuest (#2) -> Target: Lava Pirate @ Hot and Cold | Island Ref: Cursed Ship | Fruit Note: Sand (Rare)
+-- [Ref #052] Sea 2 | Lv.1250-1274 | Quest: ShipQuest1 (#1) -> Target: Ship Deckhand @ Cursed Ship | Island Ref: Ice Castle | Fruit Note: Dark (Rare)
+-- [Ref #053] Sea 2 | Lv.1275-1299 | Quest: ShipQuest1 (#2) -> Target: Ship Engineer @ Cursed Ship | Island Ref: Forgotten Island | Fruit Note: Diamond (Rare)
+-- [Ref #054] Sea 2 | Lv.1300-1324 | Quest: ShipQuest2 (#1) -> Target: Ship Steward @ Cursed Ship | Island Ref: Port Town | Fruit Note: Light (Rare)
+-- [Ref #055] Sea 2 | Lv.1325-1349 | Quest: ShipQuest2 (#2) -> Target: Ship Officer @ Cursed Ship | Island Ref: Hydra Island | Fruit Note: Rubber (Rare)
+-- [Ref #056] Sea 2 | Lv.1350-1374 | Quest: FrostQuest (#1) -> Target: Arctic Warrior @ Ice Castle | Island Ref: Great Tree | Fruit Note: Magma (Rare)
+-- [Ref #057] Sea 2 | Lv.1375-1424 | Quest: FrostQuest (#2) -> Target: Snow Lurker @ Ice Castle | Island Ref: Floating Turtle | Fruit Note: Ghost / Revive (Rare)
+-- [Ref #058] Sea 2 | Lv.1425-1449 | Quest: ForgottenQuest (#1) -> Target: Sea Soldier @ Forgotten Island | Island Ref: Castle on the Sea | Fruit Note: Quake (Legendary)
+-- [Ref #059] Sea 2 | Lv.1450-1499 | Quest: ForgottenQuest (#2) -> Target: Water Fighter @ Forgotten Island | Island Ref: Haunted Castle | Fruit Note: Buddha (Legendary)
+-- [Ref #060] Sea 3 | Lv.1500-1524 | Quest: TikiQuest1 (#1) -> Target: Pirate Millionaire @ Port Town | Island Ref: Sea of Treats (Cake) | Fruit Note: Love (Legendary)
+-- [Ref #061] Sea 3 | Lv.1525-1574 | Quest: TikiQuest1 (#2) -> Target: Pistol Billionaire @ Port Town | Island Ref: Tiki Outpost | Fruit Note: Spider (Legendary)
+-- [Ref #062] Sea 3 | Lv.1575-1599 | Quest: DragonCrewQuest (#1) -> Target: Dragon Crew Warrior @ Hydra Island | Island Ref: Submerged Island | Fruit Note: Sound (Legendary)
+-- [Ref #063] Sea 3 | Lv.1600-1699 | Quest: DragonCrewQuest (#2) -> Target: Dragon Crew Archer @ Hydra Island | Island Ref: Starter Island | Fruit Note: Phoenix (Legendary)
+-- [Ref #064] Sea 3 | Lv.1700-1724 | Quest: VenomCrewQuest (#1) -> Target: Female Islander @ Great Tree | Island Ref: Jungle | Fruit Note: Portal (Legendary)
+-- [Ref #065] Sea 3 | Lv.1725-1774 | Quest: VenomCrewQuest (#2) -> Target: Giant Islander @ Great Tree | Island Ref: Pirate Village | Fruit Note: Rumble (Legendary)
+-- [Ref #066] Sea 3 | Lv.1775-1799 | Quest: MarineTreeQuest (#1) -> Target: Marine Commodore @ Floating Turtle | Island Ref: Desert | Fruit Note: Pain (Legendary)
+-- [Ref #067] Sea 3 | Lv.1800-1899 | Quest: MarineTreeQuest (#2) -> Target: Marine Rear Admiral @ Floating Turtle | Island Ref: Frozen Village | Fruit Note: Blizzard (Legendary)
+-- [Ref #068] Sea 3 | Lv.1900-1924 | Quest: JunglePirateQuest (#1) -> Target: Fishman Raider @ Floating Turtle | Island Ref: Middle Town | Fruit Note: Gravity (Legendary)
+-- [Ref #069] Sea 3 | Lv.1925-1974 | Quest: JunglePirateQuest (#2) -> Target: Fishman Captain @ Floating Turtle | Island Ref: Marine Fortress | Fruit Note: Mammoth (Mythical)
+-- [Ref #070] Sea 3 | Lv.1975-1999 | Quest: AmazonedQuest (#1) -> Target: Reborn Skeleton @ Haunted Castle | Island Ref: Lower Skylands | Fruit Note: T-Rex (Mythical)
+-- [Ref #071] Sea 3 | Lv.2000-2024 | Quest: AmazonedQuest (#2) -> Target: Living Zombie @ Haunted Castle | Island Ref: Prison | Fruit Note: Dough (Mythical)
+-- [Ref #072] Sea 3 | Lv.2025-2049 | Quest: AmazonedQuest (#3) -> Target: Demonic Soul @ Haunted Castle | Island Ref: Colosseum | Fruit Note: Shadow (Mythical)
+-- [Ref #073] Sea 3 | Lv.2050-2074 | Quest: AmazonedQuest (#4) -> Target: Posessed Mummy @ Haunted Castle | Island Ref: Magma Village | Fruit Note: Venom (Mythical)
+-- [Ref #074] Sea 3 | Lv.2075-2099 | Quest: CakeQuest1 (#1) -> Target: Cookie Crafter @ Sea of Treats | Island Ref: Underwater City | Fruit Note: Control (Mythical)
+-- [Ref #075] Sea 3 | Lv.2100-2124 | Quest: CakeQuest1 (#2) -> Target: Cake Guard @ Sea of Treats | Island Ref: Upper Skylands | Fruit Note: Spirit (Mythical)
+-- [Ref #076] Sea 3 | Lv.2125-2149 | Quest: CakeQuest2 (#1) -> Target: Baking Staff @ Sea of Treats | Island Ref: Fountain City | Fruit Note: Leopard / Tiger (Mythical)
+-- [Ref #077] Sea 3 | Lv.2150-2199 | Quest: CakeQuest2 (#2) -> Target: Head Baker @ Sea of Treats | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Gas (Mythical)
+-- [Ref #078] Sea 3 | Lv.2200-2249 | Quest: ChocQuest1 (#1) -> Target: Cocoa Warrior @ Sea of Treats | Island Ref: Green Zone | Fruit Note: Yeti (Mythical)
+-- [Ref #079] Sea 3 | Lv.2250-2299 | Quest: ChocQuest1 (#2) -> Target: Chocolate Bar Battler @ Sea of Treats | Island Ref: Graveyard Island | Fruit Note: Dragon (Mythical)
+-- [Ref #080] Sea 3 | Lv.2300-2349 | Quest: ChocQuest2 (#1) -> Target: Sweet Thief @ Sea of Treats | Island Ref: Snow Mountain | Fruit Note: Kitsune (Mythical)
+-- [Ref #081] Sea 3 | Lv.2350-2399 | Quest: ChocQuest2 (#2) -> Target: Candy Rebel @ Sea of Treats | Island Ref: Hot and Cold | Fruit Note: Rocket (Common)
+-- [Ref #082] Sea 3 | Lv.2400-2449 | Quest: CandyQuest1 (#1) -> Target: Candy Pirate @ Sea of Treats | Island Ref: Cursed Ship | Fruit Note: Spin (Common)
+-- [Ref #083] Sea 3 | Lv.2450-2474 | Quest: TikiQuest2 (#1) -> Target: Isle Outlaw @ Tiki Outpost | Island Ref: Ice Castle | Fruit Note: Blade / Chop (Common)
+-- [Ref #084] Sea 3 | Lv.2475-2524 | Quest: TikiQuest2 (#2) -> Target: Island Boy @ Tiki Outpost | Island Ref: Forgotten Island | Fruit Note: Spring (Common)
+-- [Ref #085] Sea 3 | Lv.2525-2549 | Quest: TikiQuest3 (#1) -> Target: Sun-kissed Warrior @ Tiki Outpost | Island Ref: Port Town | Fruit Note: Bomb (Common)
+-- [Ref #086] Sea 3 | Lv.2550-2599 | Quest: TikiQuest3 (#2) -> Target: Isle Champion @ Tiki Outpost | Island Ref: Hydra Island | Fruit Note: Smoke (Uncommon)
+-- [Ref #087] Sea 3 | Lv.2600-2624 | Quest: SubmergedQuest1 (#1) -> Target: Reef Bandit @ Submerged Island | Island Ref: Great Tree | Fruit Note: Spike (Uncommon)
+-- [Ref #088] Sea 3 | Lv.2625-2649 | Quest: SubmergedQuest1 (#2) -> Target: Coral Pirate @ Submerged Island | Island Ref: Floating Turtle | Fruit Note: Flame (Uncommon)
+-- [Ref #089] Sea 3 | Lv.2650-2699 | Quest: SubmergedQuest2 (#1) -> Target: Sea Chanter @ Submerged Island | Island Ref: Castle on the Sea | Fruit Note: Falcon (Uncommon)
+-- [Ref #090] Sea 3 | Lv.2700-2800 | Quest: SubmergedQuest2 (#2) -> Target: Ocean Prophet @ Submerged Island | Island Ref: Haunted Castle | Fruit Note: Ice (Rare)
+-- [Ref #091] Sea 1 | Lv.1-9 | Quest: BanditQuest1 (#1) -> Target: Bandit @ Starter Island | Island Ref: Sea of Treats (Cake) | Fruit Note: Sand (Rare)
+-- [Ref #092] Sea 1 | Lv.10-14 | Quest: JungleQuest (#1) -> Target: Monkey @ Jungle | Island Ref: Tiki Outpost | Fruit Note: Dark (Rare)
+-- [Ref #093] Sea 1 | Lv.15-29 | Quest: JungleQuest (#2) -> Target: Gorilla @ Jungle | Island Ref: Submerged Island | Fruit Note: Diamond (Rare)
+-- [Ref #094] Sea 1 | Lv.25-29 | Quest: JungleQuest (#3) -> Target: Gorilla King @ Jungle | Island Ref: Starter Island | Fruit Note: Light (Rare)
+-- [Ref #095] Sea 1 | Lv.30-39 | Quest: BuggyQuest1 (#1) -> Target: Pirate @ Pirate Village | Island Ref: Jungle | Fruit Note: Rubber (Rare)
+-- [Ref #096] Sea 1 | Lv.40-59 | Quest: BuggyQuest1 (#2) -> Target: Brute @ Pirate Village | Island Ref: Pirate Village | Fruit Note: Magma (Rare)
+-- [Ref #097] Sea 1 | Lv.55-59 | Quest: BuggyQuest1 (#3) -> Target: Bobby @ Pirate Village | Island Ref: Desert | Fruit Note: Ghost / Revive (Rare)
+-- [Ref #098] Sea 1 | Lv.60-74 | Quest: DesertQuest (#1) -> Target: Desert Bandit @ Desert | Island Ref: Frozen Village | Fruit Note: Quake (Legendary)
+-- [Ref #099] Sea 1 | Lv.75-89 | Quest: DesertQuest (#2) -> Target: Desert Officer @ Desert | Island Ref: Middle Town | Fruit Note: Buddha (Legendary)
+-- [Ref #100] Sea 1 | Lv.90-99 | Quest: SnowQuest (#1) -> Target: Snow Bandit @ Frozen Village | Island Ref: Marine Fortress | Fruit Note: Love (Legendary)
+-- [Ref #101] Sea 1 | Lv.100-119 | Quest: SnowQuest (#2) -> Target: Snowman @ Frozen Village | Island Ref: Lower Skylands | Fruit Note: Spider (Legendary)
+-- [Ref #102] Sea 1 | Lv.105-119 | Quest: SnowQuest (#3) -> Target: Yeti @ Frozen Village | Island Ref: Prison | Fruit Note: Sound (Legendary)
+-- [Ref #103] Sea 1 | Lv.120-149 | Quest: MarineQuest2 (#1) -> Target: Chief Petty Officer @ Marine Fortress | Island Ref: Colosseum | Fruit Note: Phoenix (Legendary)
+-- [Ref #104] Sea 1 | Lv.130-149 | Quest: MarineQuest2 (#2) -> Target: Vice Admiral @ Marine Fortress | Island Ref: Magma Village | Fruit Note: Portal (Legendary)
+-- [Ref #105] Sea 1 | Lv.150-174 | Quest: SkyQuest (#1) -> Target: Sky Bandit @ Lower Skylands | Island Ref: Underwater City | Fruit Note: Rumble (Legendary)
+-- [Ref #106] Sea 1 | Lv.175-189 | Quest: SkyQuest (#2) -> Target: Dark Master @ Lower Skylands | Island Ref: Upper Skylands | Fruit Note: Pain (Legendary)
+-- [Ref #107] Sea 1 | Lv.190-209 | Quest: PrisonerQuest (#1) -> Target: Prisoner @ Prison | Island Ref: Fountain City | Fruit Note: Blizzard (Legendary)
+-- [Ref #108] Sea 1 | Lv.210-249 | Quest: PrisonerQuest (#2) -> Target: Dangerous Prisoner @ Prison | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Gravity (Legendary)
+-- [Ref #109] Sea 1 | Lv.220-249 | Quest: PrisonerQuest (#3) -> Target: Warden @ Prison | Island Ref: Green Zone | Fruit Note: Mammoth (Mythical)
+-- [Ref #110] Sea 1 | Lv.230-249 | Quest: PrisonerQuest (#4) -> Target: Chief Warden @ Prison | Island Ref: Graveyard Island | Fruit Note: T-Rex (Mythical)
+-- [Ref #111] Sea 1 | Lv.240-249 | Quest: PrisonerQuest (#5) -> Target: Swan @ Prison | Island Ref: Snow Mountain | Fruit Note: Dough (Mythical)
+-- [Ref #112] Sea 1 | Lv.250-274 | Quest: ColosseumQuest (#1) -> Target: Toga Warrior @ Colosseum | Island Ref: Hot and Cold | Fruit Note: Shadow (Mythical)
+-- [Ref #113] Sea 1 | Lv.275-299 | Quest: ColosseumQuest (#2) -> Target: Gladiator @ Colosseum | Island Ref: Cursed Ship | Fruit Note: Venom (Mythical)
+-- [Ref #114] Sea 1 | Lv.300-324 | Quest: MagmaQuest (#1) -> Target: Military Soldier @ Magma Village | Island Ref: Ice Castle | Fruit Note: Control (Mythical)
+-- [Ref #115] Sea 1 | Lv.325-374 | Quest: MagmaQuest (#2) -> Target: Military Spy @ Magma Village | Island Ref: Forgotten Island | Fruit Note: Spirit (Mythical)
+-- [Ref #116] Sea 1 | Lv.350-374 | Quest: MagmaQuest (#3) -> Target: Magma Admiral @ Magma Village | Island Ref: Port Town | Fruit Note: Leopard / Tiger (Mythical)
+-- [Ref #117] Sea 1 | Lv.375-399 | Quest: FishmanQuest (#1) -> Target: Fishman Warrior @ Underwater City | Island Ref: Hydra Island | Fruit Note: Gas (Mythical)
+-- [Ref #118] Sea 1 | Lv.400-449 | Quest: FishmanQuest (#2) -> Target: Fishman Commando @ Underwater City | Island Ref: Great Tree | Fruit Note: Yeti (Mythical)
+-- [Ref #119] Sea 1 | Lv.425-449 | Quest: FishmanQuest (#3) -> Target: Fishman Lord @ Underwater City | Island Ref: Floating Turtle | Fruit Note: Dragon (Mythical)
+-- [Ref #120] Sea 1 | Lv.450-474 | Quest: SkyExp1Quest (#1) -> Target: God's Guard @ Middle Skylands | Island Ref: Castle on the Sea | Fruit Note: Kitsune (Mythical)
+-- [Ref #121] Sea 1 | Lv.475-524 | Quest: SkyExp1Quest (#2) -> Target: Shanda @ Upper Skylands | Island Ref: Haunted Castle | Fruit Note: Rocket (Common)
+-- [Ref #122] Sea 1 | Lv.525-549 | Quest: SkyExp2Quest (#1) -> Target: Royal Squad @ Upper Skylands | Island Ref: Sea of Treats (Cake) | Fruit Note: Spin (Common)
+-- [Ref #123] Sea 1 | Lv.550-624 | Quest: SkyExp2Quest (#2) -> Target: Royal Soldier @ Upper Skylands | Island Ref: Tiki Outpost | Fruit Note: Blade / Chop (Common)
+-- [Ref #124] Sea 1 | Lv.575-624 | Quest: SkyExp2Quest (#3) -> Target: Thunder God @ Upper Skylands | Island Ref: Submerged Island | Fruit Note: Spring (Common)
+-- [Ref #125] Sea 1 | Lv.625-649 | Quest: FountainQuest (#1) -> Target: Galley Pirate @ Fountain City | Island Ref: Starter Island | Fruit Note: Bomb (Common)
+-- [Ref #126] Sea 1 | Lv.650-699 | Quest: FountainQuest (#2) -> Target: Galley Captain @ Fountain City | Island Ref: Jungle | Fruit Note: Smoke (Uncommon)
+-- [Ref #127] Sea 1 | Lv.675-699 | Quest: FountainQuest (#3) -> Target: Cyborg @ Fountain City | Island Ref: Pirate Village | Fruit Note: Spike (Uncommon)
+-- [Ref #128] Sea 2 | Lv.700-724 | Quest: Area1Quest (#1) -> Target: Raider @ Kingdom of Rose | Island Ref: Desert | Fruit Note: Flame (Uncommon)
+-- [Ref #129] Sea 2 | Lv.725-774 | Quest: Area1Quest (#2) -> Target: Mercenary @ Kingdom of Rose | Island Ref: Frozen Village | Fruit Note: Falcon (Uncommon)
+-- [Ref #130] Sea 2 | Lv.775-799 | Quest: Area2Quest (#1) -> Target: Swan Pirate @ Kingdom of Rose | Island Ref: Middle Town | Fruit Note: Ice (Rare)
+-- [Ref #131] Sea 2 | Lv.800-874 | Quest: Area2Quest (#2) -> Target: Factory Staff @ Kingdom of Rose | Island Ref: Marine Fortress | Fruit Note: Sand (Rare)
+-- [Ref #132] Sea 2 | Lv.875-899 | Quest: MarineQuest3 (#1) -> Target: Marine Lieutenant @ Green Zone | Island Ref: Lower Skylands | Fruit Note: Dark (Rare)
+-- [Ref #133] Sea 2 | Lv.900-949 | Quest: MarineQuest3 (#2) -> Target: Marine Captain @ Green Zone | Island Ref: Prison | Fruit Note: Diamond (Rare)
+-- [Ref #134] Sea 2 | Lv.950-974 | Quest: ZombieQuest (#1) -> Target: Zombie @ Graveyard Island | Island Ref: Colosseum | Fruit Note: Light (Rare)
+-- [Ref #135] Sea 2 | Lv.975-999 | Quest: ZombieQuest (#2) -> Target: Vampire @ Graveyard Island | Island Ref: Magma Village | Fruit Note: Rubber (Rare)
+-- [Ref #136] Sea 2 | Lv.1000-1049 | Quest: SnowMountainQuest (#1) -> Target: Snow Trooper @ Snow Mountain | Island Ref: Underwater City | Fruit Note: Magma (Rare)
+-- [Ref #137] Sea 2 | Lv.1050-1099 | Quest: SnowMountainQuest (#2) -> Target: Winter Warrior @ Snow Mountain | Island Ref: Upper Skylands | Fruit Note: Ghost / Revive (Rare)
+-- [Ref #138] Sea 2 | Lv.1100-1124 | Quest: IceSideQuest (#1) -> Target: Lab Subordinate @ Hot and Cold | Island Ref: Fountain City | Fruit Note: Quake (Legendary)
+-- [Ref #139] Sea 2 | Lv.1125-1174 | Quest: IceSideQuest (#2) -> Target: Horned Warrior @ Hot and Cold | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Buddha (Legendary)
+-- [Ref #140] Sea 2 | Lv.1175-1199 | Quest: FireSideQuest (#1) -> Target: Magma Ninja @ Hot and Cold | Island Ref: Green Zone | Fruit Note: Love (Legendary)
+-- [Ref #141] Sea 2 | Lv.1200-1249 | Quest: FireSideQuest (#2) -> Target: Lava Pirate @ Hot and Cold | Island Ref: Graveyard Island | Fruit Note: Spider (Legendary)
+-- [Ref #142] Sea 2 | Lv.1250-1274 | Quest: ShipQuest1 (#1) -> Target: Ship Deckhand @ Cursed Ship | Island Ref: Snow Mountain | Fruit Note: Sound (Legendary)
+-- [Ref #143] Sea 2 | Lv.1275-1299 | Quest: ShipQuest1 (#2) -> Target: Ship Engineer @ Cursed Ship | Island Ref: Hot and Cold | Fruit Note: Phoenix (Legendary)
+-- [Ref #144] Sea 2 | Lv.1300-1324 | Quest: ShipQuest2 (#1) -> Target: Ship Steward @ Cursed Ship | Island Ref: Cursed Ship | Fruit Note: Portal (Legendary)
+-- [Ref #145] Sea 2 | Lv.1325-1349 | Quest: ShipQuest2 (#2) -> Target: Ship Officer @ Cursed Ship | Island Ref: Ice Castle | Fruit Note: Rumble (Legendary)
+-- [Ref #146] Sea 2 | Lv.1350-1374 | Quest: FrostQuest (#1) -> Target: Arctic Warrior @ Ice Castle | Island Ref: Forgotten Island | Fruit Note: Pain (Legendary)
+-- [Ref #147] Sea 2 | Lv.1375-1424 | Quest: FrostQuest (#2) -> Target: Snow Lurker @ Ice Castle | Island Ref: Port Town | Fruit Note: Blizzard (Legendary)
+-- [Ref #148] Sea 2 | Lv.1425-1449 | Quest: ForgottenQuest (#1) -> Target: Sea Soldier @ Forgotten Island | Island Ref: Hydra Island | Fruit Note: Gravity (Legendary)
+-- [Ref #149] Sea 2 | Lv.1450-1499 | Quest: ForgottenQuest (#2) -> Target: Water Fighter @ Forgotten Island | Island Ref: Great Tree | Fruit Note: Mammoth (Mythical)
+-- [Ref #150] Sea 3 | Lv.1500-1524 | Quest: TikiQuest1 (#1) -> Target: Pirate Millionaire @ Port Town | Island Ref: Floating Turtle | Fruit Note: T-Rex (Mythical)
+-- [Ref #151] Sea 3 | Lv.1525-1574 | Quest: TikiQuest1 (#2) -> Target: Pistol Billionaire @ Port Town | Island Ref: Castle on the Sea | Fruit Note: Dough (Mythical)
+-- [Ref #152] Sea 3 | Lv.1575-1599 | Quest: DragonCrewQuest (#1) -> Target: Dragon Crew Warrior @ Hydra Island | Island Ref: Haunted Castle | Fruit Note: Shadow (Mythical)
+-- [Ref #153] Sea 3 | Lv.1600-1699 | Quest: DragonCrewQuest (#2) -> Target: Dragon Crew Archer @ Hydra Island | Island Ref: Sea of Treats (Cake) | Fruit Note: Venom (Mythical)
+-- [Ref #154] Sea 3 | Lv.1700-1724 | Quest: VenomCrewQuest (#1) -> Target: Female Islander @ Great Tree | Island Ref: Tiki Outpost | Fruit Note: Control (Mythical)
+-- [Ref #155] Sea 3 | Lv.1725-1774 | Quest: VenomCrewQuest (#2) -> Target: Giant Islander @ Great Tree | Island Ref: Submerged Island | Fruit Note: Spirit (Mythical)
+-- [Ref #156] Sea 3 | Lv.1775-1799 | Quest: MarineTreeQuest (#1) -> Target: Marine Commodore @ Floating Turtle | Island Ref: Starter Island | Fruit Note: Leopard / Tiger (Mythical)
+-- [Ref #157] Sea 3 | Lv.1800-1899 | Quest: MarineTreeQuest (#2) -> Target: Marine Rear Admiral @ Floating Turtle | Island Ref: Jungle | Fruit Note: Gas (Mythical)
+-- [Ref #158] Sea 3 | Lv.1900-1924 | Quest: JunglePirateQuest (#1) -> Target: Fishman Raider @ Floating Turtle | Island Ref: Pirate Village | Fruit Note: Yeti (Mythical)
+-- [Ref #159] Sea 3 | Lv.1925-1974 | Quest: JunglePirateQuest (#2) -> Target: Fishman Captain @ Floating Turtle | Island Ref: Desert | Fruit Note: Dragon (Mythical)
+-- [Ref #160] Sea 3 | Lv.1975-1999 | Quest: AmazonedQuest (#1) -> Target: Reborn Skeleton @ Haunted Castle | Island Ref: Frozen Village | Fruit Note: Kitsune (Mythical)
+-- [Ref #161] Sea 3 | Lv.2000-2024 | Quest: AmazonedQuest (#2) -> Target: Living Zombie @ Haunted Castle | Island Ref: Middle Town | Fruit Note: Rocket (Common)
+-- [Ref #162] Sea 3 | Lv.2025-2049 | Quest: AmazonedQuest (#3) -> Target: Demonic Soul @ Haunted Castle | Island Ref: Marine Fortress | Fruit Note: Spin (Common)
+-- [Ref #163] Sea 3 | Lv.2050-2074 | Quest: AmazonedQuest (#4) -> Target: Posessed Mummy @ Haunted Castle | Island Ref: Lower Skylands | Fruit Note: Blade / Chop (Common)
+-- [Ref #164] Sea 3 | Lv.2075-2099 | Quest: CakeQuest1 (#1) -> Target: Cookie Crafter @ Sea of Treats | Island Ref: Prison | Fruit Note: Spring (Common)
+-- [Ref #165] Sea 3 | Lv.2100-2124 | Quest: CakeQuest1 (#2) -> Target: Cake Guard @ Sea of Treats | Island Ref: Colosseum | Fruit Note: Bomb (Common)
+-- [Ref #166] Sea 3 | Lv.2125-2149 | Quest: CakeQuest2 (#1) -> Target: Baking Staff @ Sea of Treats | Island Ref: Magma Village | Fruit Note: Smoke (Uncommon)
+-- [Ref #167] Sea 3 | Lv.2150-2199 | Quest: CakeQuest2 (#2) -> Target: Head Baker @ Sea of Treats | Island Ref: Underwater City | Fruit Note: Spike (Uncommon)
+-- [Ref #168] Sea 3 | Lv.2200-2249 | Quest: ChocQuest1 (#1) -> Target: Cocoa Warrior @ Sea of Treats | Island Ref: Upper Skylands | Fruit Note: Flame (Uncommon)
+-- [Ref #169] Sea 3 | Lv.2250-2299 | Quest: ChocQuest1 (#2) -> Target: Chocolate Bar Battler @ Sea of Treats | Island Ref: Fountain City | Fruit Note: Falcon (Uncommon)
+-- [Ref #170] Sea 3 | Lv.2300-2349 | Quest: ChocQuest2 (#1) -> Target: Sweet Thief @ Sea of Treats | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Ice (Rare)
+-- [Ref #171] Sea 3 | Lv.2350-2399 | Quest: ChocQuest2 (#2) -> Target: Candy Rebel @ Sea of Treats | Island Ref: Green Zone | Fruit Note: Sand (Rare)
+-- [Ref #172] Sea 3 | Lv.2400-2449 | Quest: CandyQuest1 (#1) -> Target: Candy Pirate @ Sea of Treats | Island Ref: Graveyard Island | Fruit Note: Dark (Rare)
+-- [Ref #173] Sea 3 | Lv.2450-2474 | Quest: TikiQuest2 (#1) -> Target: Isle Outlaw @ Tiki Outpost | Island Ref: Snow Mountain | Fruit Note: Diamond (Rare)
+-- [Ref #174] Sea 3 | Lv.2475-2524 | Quest: TikiQuest2 (#2) -> Target: Island Boy @ Tiki Outpost | Island Ref: Hot and Cold | Fruit Note: Light (Rare)
+-- [Ref #175] Sea 3 | Lv.2525-2549 | Quest: TikiQuest3 (#1) -> Target: Sun-kissed Warrior @ Tiki Outpost | Island Ref: Cursed Ship | Fruit Note: Rubber (Rare)
+-- [Ref #176] Sea 3 | Lv.2550-2599 | Quest: TikiQuest3 (#2) -> Target: Isle Champion @ Tiki Outpost | Island Ref: Ice Castle | Fruit Note: Magma (Rare)
+-- [Ref #177] Sea 3 | Lv.2600-2624 | Quest: SubmergedQuest1 (#1) -> Target: Reef Bandit @ Submerged Island | Island Ref: Forgotten Island | Fruit Note: Ghost / Revive (Rare)
+-- [Ref #178] Sea 3 | Lv.2625-2649 | Quest: SubmergedQuest1 (#2) -> Target: Coral Pirate @ Submerged Island | Island Ref: Port Town | Fruit Note: Quake (Legendary)
+-- [Ref #179] Sea 3 | Lv.2650-2699 | Quest: SubmergedQuest2 (#1) -> Target: Sea Chanter @ Submerged Island | Island Ref: Hydra Island | Fruit Note: Buddha (Legendary)
+-- [Ref #180] Sea 3 | Lv.2700-2800 | Quest: SubmergedQuest2 (#2) -> Target: Ocean Prophet @ Submerged Island | Island Ref: Great Tree | Fruit Note: Love (Legendary)
+-- [Ref #181] Sea 1 | Lv.1-9 | Quest: BanditQuest1 (#1) -> Target: Bandit @ Starter Island | Island Ref: Floating Turtle | Fruit Note: Spider (Legendary)
+-- [Ref #182] Sea 1 | Lv.10-14 | Quest: JungleQuest (#1) -> Target: Monkey @ Jungle | Island Ref: Castle on the Sea | Fruit Note: Sound (Legendary)
+-- [Ref #183] Sea 1 | Lv.15-29 | Quest: JungleQuest (#2) -> Target: Gorilla @ Jungle | Island Ref: Haunted Castle | Fruit Note: Phoenix (Legendary)
+-- [Ref #184] Sea 1 | Lv.25-29 | Quest: JungleQuest (#3) -> Target: Gorilla King @ Jungle | Island Ref: Sea of Treats (Cake) | Fruit Note: Portal (Legendary)
+-- [Ref #185] Sea 1 | Lv.30-39 | Quest: BuggyQuest1 (#1) -> Target: Pirate @ Pirate Village | Island Ref: Tiki Outpost | Fruit Note: Rumble (Legendary)
+-- [Ref #186] Sea 1 | Lv.40-59 | Quest: BuggyQuest1 (#2) -> Target: Brute @ Pirate Village | Island Ref: Submerged Island | Fruit Note: Pain (Legendary)
+-- [Ref #187] Sea 1 | Lv.55-59 | Quest: BuggyQuest1 (#3) -> Target: Bobby @ Pirate Village | Island Ref: Starter Island | Fruit Note: Blizzard (Legendary)
+-- [Ref #188] Sea 1 | Lv.60-74 | Quest: DesertQuest (#1) -> Target: Desert Bandit @ Desert | Island Ref: Jungle | Fruit Note: Gravity (Legendary)
+-- [Ref #189] Sea 1 | Lv.75-89 | Quest: DesertQuest (#2) -> Target: Desert Officer @ Desert | Island Ref: Pirate Village | Fruit Note: Mammoth (Mythical)
+-- [Ref #190] Sea 1 | Lv.90-99 | Quest: SnowQuest (#1) -> Target: Snow Bandit @ Frozen Village | Island Ref: Desert | Fruit Note: T-Rex (Mythical)
+-- [Ref #191] Sea 1 | Lv.100-119 | Quest: SnowQuest (#2) -> Target: Snowman @ Frozen Village | Island Ref: Frozen Village | Fruit Note: Dough (Mythical)
+-- [Ref #192] Sea 1 | Lv.105-119 | Quest: SnowQuest (#3) -> Target: Yeti @ Frozen Village | Island Ref: Middle Town | Fruit Note: Shadow (Mythical)
+-- [Ref #193] Sea 1 | Lv.120-149 | Quest: MarineQuest2 (#1) -> Target: Chief Petty Officer @ Marine Fortress | Island Ref: Marine Fortress | Fruit Note: Venom (Mythical)
+-- [Ref #194] Sea 1 | Lv.130-149 | Quest: MarineQuest2 (#2) -> Target: Vice Admiral @ Marine Fortress | Island Ref: Lower Skylands | Fruit Note: Control (Mythical)
+-- [Ref #195] Sea 1 | Lv.150-174 | Quest: SkyQuest (#1) -> Target: Sky Bandit @ Lower Skylands | Island Ref: Prison | Fruit Note: Spirit (Mythical)
+-- [Ref #196] Sea 1 | Lv.175-189 | Quest: SkyQuest (#2) -> Target: Dark Master @ Lower Skylands | Island Ref: Colosseum | Fruit Note: Leopard / Tiger (Mythical)
+-- [Ref #197] Sea 1 | Lv.190-209 | Quest: PrisonerQuest (#1) -> Target: Prisoner @ Prison | Island Ref: Magma Village | Fruit Note: Gas (Mythical)
+-- [Ref #198] Sea 1 | Lv.210-249 | Quest: PrisonerQuest (#2) -> Target: Dangerous Prisoner @ Prison | Island Ref: Underwater City | Fruit Note: Yeti (Mythical)
+-- [Ref #199] Sea 1 | Lv.220-249 | Quest: PrisonerQuest (#3) -> Target: Warden @ Prison | Island Ref: Upper Skylands | Fruit Note: Dragon (Mythical)
+-- [Ref #200] Sea 1 | Lv.230-249 | Quest: PrisonerQuest (#4) -> Target: Chief Warden @ Prison | Island Ref: Fountain City | Fruit Note: Kitsune (Mythical)
+-- [Ref #201] Sea 1 | Lv.240-249 | Quest: PrisonerQuest (#5) -> Target: Swan @ Prison | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Rocket (Common)
+-- [Ref #202] Sea 1 | Lv.250-274 | Quest: ColosseumQuest (#1) -> Target: Toga Warrior @ Colosseum | Island Ref: Green Zone | Fruit Note: Spin (Common)
+-- [Ref #203] Sea 1 | Lv.275-299 | Quest: ColosseumQuest (#2) -> Target: Gladiator @ Colosseum | Island Ref: Graveyard Island | Fruit Note: Blade / Chop (Common)
+-- [Ref #204] Sea 1 | Lv.300-324 | Quest: MagmaQuest (#1) -> Target: Military Soldier @ Magma Village | Island Ref: Snow Mountain | Fruit Note: Spring (Common)
+-- [Ref #205] Sea 1 | Lv.325-374 | Quest: MagmaQuest (#2) -> Target: Military Spy @ Magma Village | Island Ref: Hot and Cold | Fruit Note: Bomb (Common)
+-- [Ref #206] Sea 1 | Lv.350-374 | Quest: MagmaQuest (#3) -> Target: Magma Admiral @ Magma Village | Island Ref: Cursed Ship | Fruit Note: Smoke (Uncommon)
+-- [Ref #207] Sea 1 | Lv.375-399 | Quest: FishmanQuest (#1) -> Target: Fishman Warrior @ Underwater City | Island Ref: Ice Castle | Fruit Note: Spike (Uncommon)
+-- [Ref #208] Sea 1 | Lv.400-449 | Quest: FishmanQuest (#2) -> Target: Fishman Commando @ Underwater City | Island Ref: Forgotten Island | Fruit Note: Flame (Uncommon)
+-- [Ref #209] Sea 1 | Lv.425-449 | Quest: FishmanQuest (#3) -> Target: Fishman Lord @ Underwater City | Island Ref: Port Town | Fruit Note: Falcon (Uncommon)
+-- [Ref #210] Sea 1 | Lv.450-474 | Quest: SkyExp1Quest (#1) -> Target: God's Guard @ Middle Skylands | Island Ref: Hydra Island | Fruit Note: Ice (Rare)
+-- [Ref #211] Sea 1 | Lv.475-524 | Quest: SkyExp1Quest (#2) -> Target: Shanda @ Upper Skylands | Island Ref: Great Tree | Fruit Note: Sand (Rare)
+-- [Ref #212] Sea 1 | Lv.525-549 | Quest: SkyExp2Quest (#1) -> Target: Royal Squad @ Upper Skylands | Island Ref: Floating Turtle | Fruit Note: Dark (Rare)
+-- [Ref #213] Sea 1 | Lv.550-624 | Quest: SkyExp2Quest (#2) -> Target: Royal Soldier @ Upper Skylands | Island Ref: Castle on the Sea | Fruit Note: Diamond (Rare)
+-- [Ref #214] Sea 1 | Lv.575-624 | Quest: SkyExp2Quest (#3) -> Target: Thunder God @ Upper Skylands | Island Ref: Haunted Castle | Fruit Note: Light (Rare)
+-- [Ref #215] Sea 1 | Lv.625-649 | Quest: FountainQuest (#1) -> Target: Galley Pirate @ Fountain City | Island Ref: Sea of Treats (Cake) | Fruit Note: Rubber (Rare)
+-- [Ref #216] Sea 1 | Lv.650-699 | Quest: FountainQuest (#2) -> Target: Galley Captain @ Fountain City | Island Ref: Tiki Outpost | Fruit Note: Magma (Rare)
+-- [Ref #217] Sea 1 | Lv.675-699 | Quest: FountainQuest (#3) -> Target: Cyborg @ Fountain City | Island Ref: Submerged Island | Fruit Note: Ghost / Revive (Rare)
+-- [Ref #218] Sea 2 | Lv.700-724 | Quest: Area1Quest (#1) -> Target: Raider @ Kingdom of Rose | Island Ref: Starter Island | Fruit Note: Quake (Legendary)
+-- [Ref #219] Sea 2 | Lv.725-774 | Quest: Area1Quest (#2) -> Target: Mercenary @ Kingdom of Rose | Island Ref: Jungle | Fruit Note: Buddha (Legendary)
+-- [Ref #220] Sea 2 | Lv.775-799 | Quest: Area2Quest (#1) -> Target: Swan Pirate @ Kingdom of Rose | Island Ref: Pirate Village | Fruit Note: Love (Legendary)
+-- [Ref #221] Sea 2 | Lv.800-874 | Quest: Area2Quest (#2) -> Target: Factory Staff @ Kingdom of Rose | Island Ref: Desert | Fruit Note: Spider (Legendary)
+-- [Ref #222] Sea 2 | Lv.875-899 | Quest: MarineQuest3 (#1) -> Target: Marine Lieutenant @ Green Zone | Island Ref: Frozen Village | Fruit Note: Sound (Legendary)
+-- [Ref #223] Sea 2 | Lv.900-949 | Quest: MarineQuest3 (#2) -> Target: Marine Captain @ Green Zone | Island Ref: Middle Town | Fruit Note: Phoenix (Legendary)
+-- [Ref #224] Sea 2 | Lv.950-974 | Quest: ZombieQuest (#1) -> Target: Zombie @ Graveyard Island | Island Ref: Marine Fortress | Fruit Note: Portal (Legendary)
+-- [Ref #225] Sea 2 | Lv.975-999 | Quest: ZombieQuest (#2) -> Target: Vampire @ Graveyard Island | Island Ref: Lower Skylands | Fruit Note: Rumble (Legendary)
+-- [Ref #226] Sea 2 | Lv.1000-1049 | Quest: SnowMountainQuest (#1) -> Target: Snow Trooper @ Snow Mountain | Island Ref: Prison | Fruit Note: Pain (Legendary)
+-- [Ref #227] Sea 2 | Lv.1050-1099 | Quest: SnowMountainQuest (#2) -> Target: Winter Warrior @ Snow Mountain | Island Ref: Colosseum | Fruit Note: Blizzard (Legendary)
+-- [Ref #228] Sea 2 | Lv.1100-1124 | Quest: IceSideQuest (#1) -> Target: Lab Subordinate @ Hot and Cold | Island Ref: Magma Village | Fruit Note: Gravity (Legendary)
+-- [Ref #229] Sea 2 | Lv.1125-1174 | Quest: IceSideQuest (#2) -> Target: Horned Warrior @ Hot and Cold | Island Ref: Underwater City | Fruit Note: Mammoth (Mythical)
+-- [Ref #230] Sea 2 | Lv.1175-1199 | Quest: FireSideQuest (#1) -> Target: Magma Ninja @ Hot and Cold | Island Ref: Upper Skylands | Fruit Note: T-Rex (Mythical)
+-- [Ref #231] Sea 2 | Lv.1200-1249 | Quest: FireSideQuest (#2) -> Target: Lava Pirate @ Hot and Cold | Island Ref: Fountain City | Fruit Note: Dough (Mythical)
+-- [Ref #232] Sea 2 | Lv.1250-1274 | Quest: ShipQuest1 (#1) -> Target: Ship Deckhand @ Cursed Ship | Island Ref: Kingdom of Rose (Cafe) | Fruit Note: Shadow (Mythical)
+-- [Ref #233] Sea 2 | Lv.1275-1299 | Quest: ShipQuest1 (#2) -> Target: Ship Engineer @ Cursed Ship | Island Ref: Green Zone | Fruit Note: Venom (Mythical)
+-- [Ref #234] Sea 2 | Lv.1300-1324 | Quest: ShipQuest2 (#1) -> Target: Ship Steward @ Cursed Ship | Island Ref: Graveyard Island | Fruit Note: Control (Mythical)
+-- [Ref #235] Sea 2 | Lv.1325-1349 | Quest: ShipQuest2 (#2) -> Target: Ship Officer @ Cursed Ship | Island Ref: Snow Mountain | Fruit Note: Spirit (Mythical)
+-- [Ref #236] Sea 2 | Lv.1350-1374 | Quest: FrostQuest (#1) -> Target: Arctic Warrior @ Ice Castle | Island Ref: Hot and Cold | Fruit Note: Leopard / Tiger (Mythical)
+-- [Ref #237] Sea 2 | Lv.1375-1424 | Quest: FrostQuest (#2) -> Target: Snow Lurker @ Ice Castle | Island Ref: Cursed Ship | Fruit Note: Gas (Mythical)
+-- [Ref #238] Sea 2 | Lv.1425-1449 | Quest: ForgottenQuest (#1) -> Target: Sea Soldier @ Forgotten Island | Island Ref: Ice Castle | Fruit Note: Yeti (Mythical)
+-- [Ref #239] Sea 2 | Lv.1450-1499 | Quest: ForgottenQuest (#2) -> Target: Water Fighter @ Forgotten Island | Island Ref: Forgotten Island | Fruit Note: Dragon (Mythical)
+-- [Ref #240] Sea 3 | Lv.1500-1524 | Quest: TikiQuest1 (#1) -> Target: Pirate Millionaire @ Port Town | Island Ref: Port Town | Fruit Note: Kitsune (Mythical)
+-- [Ref #241] Sea 3 | Lv.1525-1574 | Quest: TikiQuest1 (#2) -> Target: Pistol Billionaire @ Port Town | Island Ref: Hydra Island | Fruit Note: Rocket (Common)
+-- [Ref #242] Sea 3 | Lv.1575-1599 | Quest: DragonCrewQuest (#1) -> Target: Dragon Crew Warrior @ Hydra Island | Island Ref: Great Tree | Fruit Note: Spin (Common)
+-- [Ref #243] Sea 3 | Lv.1600-1699 | Quest: DragonCrewQuest (#2) -> Target: Dragon Crew Archer @ Hydra Island | Island Ref: Floating Turtle | Fruit Note: Blade / Chop (Common)
+-- [Ref #244] Sea 3 | Lv.1700-1724 | Quest: VenomCrewQuest (#1) -> Target: Female Islander @ Great Tree | Island Ref: Castle on the Sea | Fruit Note: Spring (Common)
+-- [Ref #245] Sea 3 | Lv.1725-1774 | Quest: VenomCrewQuest (#2) -> Target: Giant Islander @ Great Tree | Island Ref: Haunted Castle | Fruit Note: Bomb (Common)
+-- [Ref #246] Sea 3 | Lv.1775-1799 | Quest: MarineTreeQuest (#1) -> Target: Marine Commodore @ Floating Turtle | Island Ref: Sea of Treats (Cake) | Fruit Note: Smoke (Uncommon)
+-- [Ref #247] Sea 3 | Lv.1800-1899 | Quest: MarineTreeQuest (#2) -> Target: Marine Rear Admiral @ Floating Turtle | Island Ref: Tiki Outpost | Fruit Note: Spike (Uncommon)
+-- [Ref #248] Sea 3 | Lv.1900-1924 | Quest: JunglePirateQuest (#1) -> Target: Fishman Raider @ Floating Turtle | Island Ref: Submerged Island | Fruit Note: Flame (Uncommon)
+-- [Ref #249] Sea 3 | Lv.1925-1974 | Quest: JunglePirateQuest (#2) -> Target: Fishman Captain @ Floating Turtle | Island Ref: Starter Island | Fruit Note: Falcon (Uncommon)
