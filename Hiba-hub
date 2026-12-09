@@ -146,7 +146,7 @@ local Settings = {
 
 local Translations = {
     EN = {
-        ["Title"] = "HIBA HUB : BLOX FRUITS  |  PRO v2",
+        ["Title"] = "HIBA HUB : BLOX FRUITS  |  PRO v2.1",
         ["Tab Info And Status"] = "Info & Status",
         ["Tab Farming"] = "Farming",
         ["Tab Setting"] = "Setting",
@@ -266,7 +266,7 @@ local Translations = {
         ["Teleport Note"] = "Smoothly flies to the chosen island in your current sea.",
     },
     AR = {
-        ["Title"] = "HIBA HUB : بلوكس فروت  |  PRO v2",
+        ["Title"] = "HIBA HUB : بلوكس فروت  |  PRO v2.1",
         ["Tab Info And Status"] = "المعلومات والحالة",
         ["Tab Farming"] = "الفارم",
         ["Tab Setting"] = "الإعدادات",
@@ -1195,21 +1195,69 @@ function Engine.GetFruitDisplayName(obj)
     return tostring(obj.Name)
 end
 
-function Engine.FindDroppedFruits()
-    local found = {}
-    for _, obj in ipairs(workspace:GetChildren()) do
-        if obj.Name:lower():find("fruit", 1, true) or obj:GetAttribute("IsFruit") == true then
-            local part = nil
-            if obj:IsA("BasePart") then
-                part = obj
-            elseif obj:IsA("Model") or obj:IsA("Tool") then
-                part = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
-            end
-            if part then
-                table.insert(found, { Object = obj, Part = part, Name = Engine.GetFruitDisplayName(obj) })
-            end
+local function IsIgnoredStatueOrProp(obj)
+    local cur = obj
+    while cur and cur ~= workspace do
+        local n = cur.Name:lower()
+        if n:find("statue", 1, true) or n:find("pedestal", 1, true) or n:find("podium", 1, true)
+            or n:find("sculpture", 1, true) or n:find("monument", 1, true) or n:find("shrine", 1, true)
+            or n:find("npc", 1, true) or n:find("shop", 1, true) or n:find("vendor", 1, true)
+            or n:find("decor", 1, true) or n:find("map", 1, true) or n:find("island", 1, true) then
+            return true
+        end
+        cur = cur.Parent
+    end
+    -- Statues in Blox Fruits are typically anchored decorative models without a Handle or Tool
+    if obj:IsA("Model") and not obj:FindFirstChild("Handle", true) then
+        local hasPromptOrClick = obj:FindFirstChildWhichIsA("ProximityPrompt", true) or obj:FindFirstChildWhichIsA("ClickDetector", true)
+        if hasPromptOrClick then
+            return true
         end
     end
+    return false
+end
+
+function Engine.FindDroppedFruits()
+    local found = {}
+    local seen = {}
+
+    local function tryAdd(obj)
+        if not obj or not obj.Parent or seen[obj] then return end
+        if IsIgnoredStatueOrProp(obj) then return end
+
+        local hasExplicitFruitMarker = (obj:GetAttribute("IsFruit") == true)
+            or (obj:GetAttribute("FruitName") ~= nil)
+            or (obj:FindFirstChild("FruitName") ~= nil)
+
+        local isTool = obj:IsA("Tool")
+        local hasHandle = obj:FindFirstChild("Handle") ~= nil
+        local nameLower = tostring(obj.Name or ""):lower()
+        local nameHasFruit = nameLower:find("fruit", 1, true) ~= nil
+
+        -- Real dropped fruits in Blox Fruits are Tools or models/parts with a Handle / fruit markers,
+        -- never statues or scenery props.
+        if not (hasExplicitFruitMarker or (nameHasFruit and (isTool or hasHandle))) then
+            return
+        end
+
+        local part = nil
+        if obj:IsA("BasePart") then
+            part = obj
+        elseif obj:IsA("Model") or obj:IsA("Tool") then
+            part = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+        end
+
+        if part and part:IsA("BasePart") then
+            seen[obj] = true
+            local cleanName = Engine.GetFruitDisplayName(obj)
+            table.insert(found, { Object = obj, Part = part, Name = cleanName })
+        end
+    end
+
+    for _, obj in ipairs(workspace:GetChildren()) do
+        tryAdd(obj)
+    end
+
     return found
 end
 
@@ -1224,8 +1272,12 @@ function Engine.StepFruitCollect(hrp)
     end)
     local t = fruits[1]
     local dist = (t.Part.Position - hrp.Position).Magnitude
-    Runtime.CurrentTargetName = t.Name
-    Runtime.StatusText = "Collecting: " .. t.Name .. " (" .. math.floor(dist) .. "m)"
+    local fruitLabel = tostring(t.Name or "Fruit")
+    if fruitLabel:lower():find("fruit", 1, true) == nil then
+        fruitLabel = fruitLabel .. " Fruit"
+    end
+    Runtime.CurrentTargetName = fruitLabel
+    Runtime.StatusText = "Fruit Spawned: " .. fruitLabel .. " (" .. math.floor(dist) .. "m)"
     if dist <= 6 then
         hrp.CFrame = t.Part.CFrame + Vector3.new(0, 1.5, 0)
     else
@@ -1423,7 +1475,11 @@ function Engine.UpdateESP()
     end
     if Settings.ESPFruits then
         for _, f in ipairs(Engine.FindDroppedFruits()) do
-            tag(f.Part, "[" .. f.Name .. "]", Color3.fromRGB(205, 125, 255))
+            local fname = tostring(f.Name or "Fruit")
+            if not fname:lower():find("fruit", 1, true) then
+                fname = fname .. " Fruit"
+            end
+            tag(f.Part, "[Fruit: " .. fname .. "]", Color3.fromRGB(205, 125, 255))
         end
     end
     if Settings.ESPChestsEnabled then
